@@ -69,8 +69,8 @@ brain_node:
     RLVisionKick:
       enableAutoVisualKick: true
       autoVisualKickEnableDistMin: 0.2
-      autoVisualKickEnableDistMax: 4.0
-      autoVisualKickEnableAngle: 0.8
+      autoVisualKickEnableDistMax: 1.0
+      autoVisualKickEnableAngle: 0.1
 
     locator:
       min_marker_count: 5

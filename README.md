@@ -6,10 +6,13 @@
 ## 运行自定义裁判盒+启动机器人
 （1）启动裁判盒
 [https://github.com/user-rui221/BoosterK1]()有介绍如何安装和启动自定义裁判盒
-（2）启动机器人
-关闭定位算法模式（直接调用平台提供的定位数据）：
+
+（2）在仓库根目录启动机器人
+
+```bash
+./scripts/sim_start.sh
 ```
-GC_PORT=38380 bash scripts/sim_start.sh localization_source:=simulation_ground_truth
-```
-开启定位算法模式：
-`GC_PORT=38380 bash scripts/sim_start.sh `
+
+默认监听 UDP `38380`，使用仿真平台提供的位姿。可在 [configs/sim_start.conf](configs/sim_start.conf) 修改 `SIM_GC_PORT` 和 `SIM_LOCALIZATION_SOURCE`，下次启动时生效，无需重新编译。将 `SIM_LOCALIZATION_SOURCE` 设为 `vision` 即可使用视觉定位。
+
+单次启动仍可用 `GC_PORT` 环境变量和 `localization_source:=...` 命令行参数覆盖配置。

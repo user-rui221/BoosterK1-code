@@ -29,6 +29,11 @@ int RobotClient::call(booster_interface::msg::BoosterApiReqMsg msg)
 
 int RobotClient::moveHead(double pitch, double yaw)
 {
+    if (!std::isfinite(pitch) || !std::isfinite(yaw)) {
+        brain->log->warn("move_head", "Ignored non-finite head angle");
+        return -1;
+    }
+
     yaw = cap(yaw, brain->config->get_head_yaw_limit_left(), brain->config->get_head_yaw_limit_right());
     pitch = max(pitch, brain->config->get_head_pitch_limit_up());
 

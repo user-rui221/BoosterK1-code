@@ -2022,7 +2022,7 @@ void Brain::updateRelativePos(GameObject &obj) {
     obj.posToRobot.y = pr.y;
     obj.range = norm(obj.posToRobot.x, obj.posToRobot.y);
     obj.yawToRobot = atan2(obj.posToRobot.y, obj.posToRobot.x);
-    obj.pitchToRobot = asin(config->get_robot_height() / obj.range);
+    obj.pitchToRobot = atan2(config->get_robot_height(), obj.range);
 }
 
 void Brain::updateFieldPos(GameObject &obj) {
@@ -2035,7 +2035,7 @@ void Brain::updateFieldPos(GameObject &obj) {
     obj.posToField.y = pf.y;
     obj.range = norm(obj.posToRobot.x, obj.posToRobot.y);
     obj.yawToRobot = atan2(obj.posToRobot.y, obj.posToRobot.x);
-    obj.pitchToRobot = asin(config->get_robot_height() / obj.range);
+    obj.pitchToRobot = atan2(config->get_robot_height(), obj.range);
 }
 
 void Brain::compressedDepthImageCallback(const sensor_msgs::msg::CompressedImage::SharedPtr msg)

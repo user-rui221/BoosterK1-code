@@ -50,7 +50,7 @@ camera:
       - 0
       - 1
   pitch_compensation: 0
-  yaw_compensation: 0
+  yaw_compensation: -5
   z_compensation: 0
 detection_model:
   model_path: ./src/vision/model/sim_data_det_0126.onnx

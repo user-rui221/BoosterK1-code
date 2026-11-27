@@ -18,7 +18,7 @@ import rclpy
 from geometry_msgs.msg import Pose2D, Point
 from vision_interface.msg import Detections, DetectedObject
 from rosgraph_msgs.msg import Clock
-from booster_interface.msg import Odometer
+from booster_interface.msg import LowState, MotorState, Odometer
 from booster_msgs.msg import RpcReqMsg
 from rcl_interfaces.srv import SetParameters
 from rcl_interfaces.msg import Parameter, ParameterValue, ParameterType
@@ -186,6 +186,29 @@ class GroundTruthTests(unittest.TestCase):
         self.pump(0.3, pose=(2, 2, 0), odom=(88, 99, 1))
         self.assertAlmostEqual(self.balls[-1].x, 1.0, places=5)
         self.assertAlmostEqual(self.balls[-1].y, 3.0, places=5)
+
+    def test_head_tracks_nearby_ball_from_memory(self):
+        self.start(body='<CamTrackBall/>')
+        robot_pose = (1, 2, 0)
+        head_pub = self.node.create_publisher(LowState, '/low_state/localization_test', 10)
+        detection_pub = self.node.create_publisher(Detections, '/booster_soccer/detection/localization_test', 10)
+        self.pump(0.3, pose=robot_pose)
+        head_pub.publish(LowState(motor_state_serial=[MotorState(q=0.0), MotorState(q=0.5)]))
+        ball = DetectedObject(label='Ball', confidence=100.0, position_projection=[0.6, 0.0, 0.0])
+        for objects in ([ball], []):
+            detection = Detections(detected_objects=objects, corner_pos=[0.0] * 10)
+            detection.header.stamp = self.node.get_clock().now().to_msg()
+            detection_pub.publish(detection)
+            self.pump(0.2, pose=robot_pose)
+
+        self.requests.clear()
+        self.pump(0.2, pose=robot_pose)
+        heads = [json.loads(msg.body) for msg in self.requests if json.loads(msg.header)['api_id'] == 2004]
+        self.assertTrue(heads, self.log.read_text()[-2000:])
+        expected_pitch = 0.5 + (math.atan2(0.8, 0.6) - 0.5) * 0.01
+        for head in heads:
+            self.assertAlmostEqual(head['pitch'], expected_pitch, places=5)
+            self.assertAlmostEqual(head['yaw'], 0.0, places=5)
 
     def test_clock_rollback_recovers(self):
         clock_pub = self.node.create_publisher(Clock, '/clock', 10)
