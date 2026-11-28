@@ -1,0 +1,22 @@
+<root BTCPP_format="4">
+    <BehaviorTree ID="StrikerPlay">
+        <ReactiveSequence>
+            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+            <SetVelocity _while="wait_for_opponent_kickoff || ball_out" />
+
+            <Sequence _while="!wait_for_opponent_kickoff &amp;&amp; !ball_out">
+                <RobotFindBall _while="!ball_location_known" vyaw_limit="0.8" />
+                <SimpleChase name="ChaseBall" _while="ball_location_known &amp;&amp; ball_range >= 0.9"
+                             vx_limit="0.5" vy_limit="0.2" stop_dist="0.35" />
+                <!-- Slow down before the vision kick and steer instead of stepping sideways. -->
+                <SimpleChase name="ApproachBallSlowly"
+                             _while="ball_location_known &amp;&amp; ball_range >= 0.45 &amp;&amp; ball_range &lt; 0.9"
+                             vx_limit="0.3" vy_limit="0.0" stop_dist="0.35" />
+                <!-- Enter at close range and allow the ball to move before returning to chase. -->
+                <RLVisionKick _skipIf="!ball_location_known || ball_range >= 0.45"
+                              _while="ball_location_known &amp;&amp; ball_range &lt; 1.0"
+                              min_msec_kick="1500" />
+            </Sequence>
+        </ReactiveSequence>
+    </BehaviorTree>
+</root>
