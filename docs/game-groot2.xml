@@ -1,0 +1,415 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+    <BehaviorTree ID="MainTree">
+        <Sequence name="root">
+            <RunOnce>
+                <Script code="control_state=3" />
+            </RunOnce>
+            <ReactiveSequence _while="control_state==1 || assist_kick || go_manual || assist_chase">
+                <SimpleChase _while="assist_chase" vx_limit="1.5" vy_limit="0.1" stop_dist="0.0" stop_angle="0.3" />
+                <Sequence _while="assist_kick">
+                    <Kick speed_limit="0.9" min_msec_kick="1000" />
+                </Sequence>
+            </ReactiveSequence>
+            <ReactiveSequence _while="control_state==2" name="if you need to pickup, go to the field entrance position, then press LT + A, recalibrate and locate, wait for a few seconds, then press LT + B to continue">
+                <CamScanField _while="!odom_calibrated" />
+                <SubTree ID="CamFindAndTrackBall" _autoremap="true" _while="odom_calibrated" />
+                <SelfLocateEnterField />
+            </ReactiveSequence>
+            <ReactiveSequence _while="control_state==3 &amp;&amp; (!go_manual)" name="wrap a layer for control strategy switch, 3 is the state of LT+B on the controller, 2 is LT+A, 1 is LT+X">
+                <SubTree ID="AutoGetUpAndLocate" _autoremap="true" />
+                <ReactiveSequence _while="gc_is_under_penalty" name="currently under penalty or substitute state">
+                    <SetVelocity />
+                    <CamScanField _while="!odom_calibrated" />
+                    <SubTree ID="CamFindAndTrackBall" _autoremap="true" _while="odom_calibrated" />
+                    <SelfLocateEnterField />
+                </ReactiveSequence>
+                <ReactiveSequence _while="!gc_is_under_penalty" name="no penalty, normal play">
+                    <ReactiveSequence _while="gc_game_sub_state_type=='TIMEOUT'" name="game paused. during pause, game state must be INITIAL">
+                        <SetVelocity />
+                        <CamScanField _while="!odom_calibrated" />
+                        <SubTree ID="CamFindAndTrackBall" _autoremap="true" _while="odom_calibrated" />
+                        <SelfLocateEnterField />
+                    </ReactiveSequence>
+                    <ReactiveSequence _while="gc_game_sub_state_type=='NONE'" name="normal play">
+                        <ReactiveSequence _while="gc_game_state=='INITIAL'" name="stand at the field entrance position">
+                            <SetVelocity />
+                            <CamScanField _while="!odom_calibrated" />
+                            <SubTree ID="CamFindAndTrackBall" _autoremap="true" _while="odom_calibrated" />
+                            <SelfLocateEnterField />
+                        </ReactiveSequence>
+                        <ReactiveSequence _while="gc_game_state=='READY'" name="move to own starting position inside the field">
+                            <MoveHead pitch="0.35" yaw="0.0" />
+                            <GoToReadyPosition vx_limit="0.7" />
+                            <SubTree ID="Locate" _autoremap="true" />
+                        </ReactiveSequence>
+                        <ReactiveSequence _while="gc_game_state=='SET'" name="stand ready and wait for the game to start">
+                            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                            <SetVelocity />
+                            <SubTree ID="Locate" _autoremap="true" />
+                        </ReactiveSequence>
+                        <ReactiveSequence _while="gc_game_state=='PLAY'" name="game play">
+                            <SubTree ID="StrikerPlay" _autoremap="true" _while="player_role == 'striker'" />
+                            <SubTree ID="GoalKeeperPlay" _autoremap="true" _while="player_role == 'goal_keeper'" />
+                        </ReactiveSequence>
+                        <ReactiveSequence _while="gc_game_state=='END'" name="game end">
+                            <SetVelocity />
+                        </ReactiveSequence>
+                    </ReactiveSequence>
+                    <ReactiveSequence _while="gc_game_sub_state_type=='FREE_KICK' &amp;&amp; gc_game_state=='PLAY'" name="free kick">
+                        <ReactiveSequence _while="gc_game_sub_state=='STOP'">
+                            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                            <SubTree ID="Locate" _autoremap="true" _while="ball_location_known" />
+                            <SetVelocity />
+                        </ReactiveSequence>
+                        <ReactiveSequence _while="gc_game_sub_state=='GET_READY'">
+                            <SubTree ID="Locate" _autoremap="true" _while="ball_location_known" />
+                            <SubTree ID="StrikerFreekick" _autoremap="true" _while="player_role == 'striker'" />
+                            <SubTree ID="GoalKeeperFreekick" _autoremap="true" _while="player_role == 'goal_keeper'" />
+                        </ReactiveSequence>
+                        <ReactiveSequence _while="gc_game_sub_state=='SET'">
+                            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                            <SubTree ID="Locate" _autoremap="true" _while="ball_location_known" />
+                            <SetVelocity />
+                        </ReactiveSequence>
+                    </ReactiveSequence>
+                </ReactiveSequence>
+            </ReactiveSequence>
+        </Sequence>
+    </BehaviorTree>
+    <BehaviorTree ID="CamFindAndTrackBall">
+        <Sequence name="root">
+            <IfThenElse>
+                <ScriptCondition name="Ball location known?" code="ball_location_known || tm_ball_pos_reliable" />
+                <Sequence name="[Yes] -&gt; Track ball and adjust position">
+                    <CamTrackBall />
+                </Sequence>
+                <Sequence name="[No] -&gt; Find ball">
+                    <CamFindBall />
+                </Sequence>
+            </IfThenElse>
+        </Sequence>
+    </BehaviorTree>
+    <BehaviorTree ID="StrikerPlay">
+        <ReactiveSequence>
+            <SelfLocate mode="trust_direction" />
+            <SubTree ID="Locate" _autoremap="true" _while="decision!='find'" />
+            <ReactiveSequence _while="wait_for_opponent_kickoff" name="wait for opponent kickoff">
+                <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                <SetVelocity />
+            </ReactiveSequence>
+            <ReactiveSequence _while="!wait_for_opponent_kickoff" name="our kickoff or opponent already kicked off">
+                <Sequence _while="ball_out">
+                    <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                    <GoBackInField />
+                    <SubTree ID="Locate" _autoremap="true" _while="decision!='find'" />
+                </Sequence>
+                <ReactiveSequence _while="!ball_out">
+                    <ReactiveSequence>
+                        <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                        <CalcKickDir />
+                        <Sequence>
+                            <ReactiveSequence>
+                                <StrikerDecide decision_out="{decision}" decision_in="{decision}" chase_threshold="1.0" />
+                                <SubTree ID="FindBall" _while="decision=='find'" _autoremap="true" />
+                            </ReactiveSequence>
+                            <Assist _while="decision == 'assist'" vx_limit="0.2" vy_limit="0.2" />
+                            <Chase _while="decision == 'chase'" vx_limit="0.9" vy_limit="0.2" vtheta_limit="1.0" dist="0.1" safe_dist="0.5" />
+                            <RLVisionKick _while="decision == 'auto_visual_kick'" min_msec_kick="1500" max_msec_kick="7000" range="6.0" />
+                            <Adjust _while="decision =='adjust'" turn_threshold="0.5" range="0.4" vx_limit="0.7" vy_limit="0.6" vtheta_limit="1.5" vtheta_factor="1.5" tangential_speed_far="0.7" tangential_speed_near="0.15" />
+                            <Kick _while="decision == 'kick'" speed_limit="0.8" min_msec_kick="1000" msecs_stablize="1000" />
+                            <Kick _while="decision == 'cross'" speed_limit="0.4" min_msec_kick="300" />
+                        </Sequence>
+                    </ReactiveSequence>
+                </ReactiveSequence>
+            </ReactiveSequence>
+        </ReactiveSequence>
+    </BehaviorTree>
+    <BehaviorTree ID="FindBall">
+        <Sequence name="root">
+            <ReactiveSequence>
+                <GoBackInField />
+                <CamFastScan />
+            </ReactiveSequence>
+            <TurnOnSpot rad="3.14" towards_ball="true" />
+            <ReactiveSequence>
+                <GoBackInField />
+                <CamFastScan />
+            </ReactiveSequence>
+            <ReactiveSequence>
+                <GoToReadyPosition vx_limit="0.7" />
+                <Sleep msec="5000" />
+            </ReactiveSequence>
+        </Sequence>
+    </BehaviorTree>
+    <BehaviorTree ID="Locate">
+        <Sequence name="root">
+            <SelfLocate mode="trust_direction" />
+            <SelfLocate1M msecs_interval="300" max_dist="3.0" max_drift="2.0" />
+            <SelfLocate2T msecs_interval="300" max_dist="3.0" max_drift="2.0" />
+            <SelfLocatePT msecs_interval="300" max_dist="3.0" max_drift="2.0" />
+            <SelfLocateLT msecs_interval="300" max_dist="3.0" max_drift="2.0" />
+            <SelfLocate2X msecs_interval="300" max_dist="3.0" max_drift="2.0" />
+            <SelfLocateBorder msecs_interval="300" max_dist="3.0" max_drift="2.0" />
+        </Sequence>
+    </BehaviorTree>
+    <BehaviorTree ID="GoalKeeperPlay">
+        <ReactiveSequence>
+            <SelfLocate mode="trust_direction" />
+            <SubTree ID="Locate" _autoremap="true" _while="decision!='find'" />
+            <ReactiveSequence _while="wait_for_opponent_kickoff" name="wait for opponent kickoff">
+                <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                <SetVelocity />
+            </ReactiveSequence>
+            <ReactiveSequence _while="!wait_for_opponent_kickoff" name="our kickoff or opponent already kicked off">
+                <Sequence _while="ball_out">
+                    <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                    <GoBackInField />
+                    <SubTree ID="Locate" _autoremap="true" _while="decision!='find'" />
+                </Sequence>
+                <ReactiveSequence _while="!ball_out">
+                    <ReactiveSequence _while="wait_for_opponent_kickoff" name="wait for opponent kickoff">
+                        <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                        <SetVelocity />
+                    </ReactiveSequence>
+                    <Sequence _while="!wait_for_opponent_kickoff" name="normal play">
+                        <Sequence>
+                            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+                            <GoalieDecide decision_out="{decision}" decision_in="{decision}" chase_threshold="3.0" />
+                            <GoToGoalBlockingPosition _while="decision=='find'" theta_tolerance="0.6" />
+                            <GoToGoalBlockingPosition _while="decision == 'retreat'" theta_tolerance="0.6" />
+                            <Chase _while="decision == 'chase'" vx_limit="0.8" vy_limit="0.3" vtheta_limit="1.0" dist="0.1" safe_dist="0.5" />
+                            <Adjust _while="decision =='adjust'" turn_threshold="0.8" range="0.2" vx_limit="0.8" vy_limit="0.6" vtheta_limit="1.0" vtheta_factor="4.5" tangential_speed_far="0.9" tangential_speed_near="0.3" />
+                            <Kick _while="decision == 'kick'" speed_limit="1.2" min_msec_kick="600" />
+                        </Sequence>
+                    </Sequence>
+                </ReactiveSequence>
+            </ReactiveSequence>
+        </ReactiveSequence>
+    </BehaviorTree>
+    <BehaviorTree ID="StrikerFreekick">
+        <ReactiveSequence>
+            <ReactiveSequence _while="gc_is_sub_state_kickoff_side" name="move to attacking freekick position">
+                <CamTrackBall _while="ball_location_known" />
+                <CalcKickDir />
+                <SubTree ID="FindBall" _while="!(ball_location_known || tm_ball_pos_reliable)" _autoremap="true" />
+                <GoToFreekickPosition _while="ball_location_known || tm_ball_pos_reliable" side="attack" vx_limit="0.7" vy_limit="0.4" />
+            </ReactiveSequence>
+            <ReactiveSequence _while="!gc_is_sub_state_kickoff_side" name="move to defending freekick position">
+                <CamTrackBall _while="ball_location_known" />
+                <CalcKickDir />
+                <SubTree ID="FindBall" _while="!(ball_location_known || tm_ball_pos_reliable)" _autoremap="true" />
+                <GoToFreekickPosition _while="ball_location_known || tm_ball_pos_reliable" side="defense" />
+            </ReactiveSequence>
+        </ReactiveSequence>
+    </BehaviorTree>
+    <BehaviorTree ID="GoalKeeperFreekick">
+        <ReactiveSequence>
+            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+            <GoToReadyPosition _while="!ball_location_known" />
+            <GoToGoalBlockingPosition _while="ball_location_known" />
+            <SelfLocate mode="trust_direction" _while="odom_calibrated" />
+        </ReactiveSequence>
+    </BehaviorTree>
+    <BehaviorTree ID="AutoGetUpAndLocate">
+        <Sequence name="root">
+            <CheckAndStandUp />
+        </Sequence>
+    </BehaviorTree>
+    <TreeNodesModel>
+        <Action ID="Adjust">
+            <input_port name="turn_threshold" type="double" default="3.25">If the ball angle is greater than this value, the robot will turn to face the ball and pause linear movement</input_port>
+            <input_port name="vx_limit" type="double" default="0.05">Limit for vx during adjustment [-limit, limit]</input_port>
+            <input_port name="vy_limit" type="double" default="0.05">Limit for vy during adjustment [-limit, limit]</input_port>
+            <input_port name="vtheta_limit" type="double" default="0.1">Limit for vtheta during adjustment [-limit, limit]</input_port>
+            <input_port name="range" type="double" default="2.25">Maintain this ball range</input_port>
+            <input_port name="vtheta_factor" type="double" default="3.0">Multiplier for vtheta when adjusting angle, higher values result in faster turning</input_port>
+            <input_port name="tangential_speed_far" type="double" default="0.2">Tangential speed when far from the target</input_port>
+            <input_port name="tangential_speed_near" type="double" default="0.15">Tangential speed when near the target</input_port>
+            <input_port name="near_threshold" type="double" default="0.8">Use near speed when distance to target is less than this value</input_port>
+            <input_port name="no_turn_threshold" type="double" default="0.1">Do not turn if angle difference is less than this value</input_port>
+            <input_port name="turn_first_threshold" type="double" default="0.5">Turn first without moving if angle difference is greater than this value</input_port>
+        </Action>
+        <Action ID="Assist">
+            <input_port name="dist_tolerance" type="double" default="0.8">dist tolerance, within which considered arrived.</input_port>
+            <input_port name="theta_tolerance" type="double" default="0.8">theta tolerance, winin which considered arrived.</input_port>
+            <input_port name="vx_limit" type="double" default="0.1">x speed limit</input_port>
+            <input_port name="vy_limit" type="double" default="0.1">y speed limit</input_port>
+            <input_port name="dist_to_goalline" type="double" default="2.5">Distance from the robot to the goal line</input_port>
+        </Action>
+        <Action ID="CalcKickDir">
+            <input_port name="cross_threshold" type="double" default="0.2">If the angle range for scoring is less than this value, then pass</input_port>
+        </Action>
+        <Action ID="CalibrateOdom">
+            <input_port name="x" type="double" default="0">x</input_port>
+            <input_port name="y" type="double" default="0">y</input_port>
+            <input_port name="theta" type="double" default="0">theta</input_port>
+        </Action>
+        <Action ID="CamFastScan">
+            <input_port name="msecs_interval" type="double" default="300">How many milliseconds to stay at the same position</input_port>
+        </Action>
+        <Action ID="CamFindBall" />
+        <Action ID="CamScanField">
+            <input_port name="low_pitch" type="double" default="0.5">Maximum pitch when looking down</input_port>
+            <input_port name="high_pitch" type="double" default="0.2">Minimum pitch when looking up</input_port>
+            <input_port name="left_yaw" type="double" default="0.8">Maximum yaw when looking left</input_port>
+            <input_port name="right_yaw" type="double" default="-0.8">Minimum yaw when looking right</input_port>
+            <input_port name="msec_cycle" type="int" default="4000">Duration for a full scan cycle (milliseconds)</input_port>
+        </Action>
+        <Action ID="CamTrackBall" />
+        <Action ID="Chase">
+            <input_port name="vx_limit" type="double" default="0.6">Maximum x speed when chasing the ball</input_port>
+            <input_port name="vy_limit" type="double" default="0.4">Maximum y speed when chasing the ball</input_port>
+            <input_port name="vtheta_limit" type="double" default="1.0">Maximum angular speed when chasing the ball</input_port>
+            <input_port name="dist" type="double" default="0.1">Target distance behind the ball when chasing</input_port>
+            <input_port name="safe_dist" type="double" default="4.0">Safe distance to maintain when circling back</input_port>
+        </Action>
+        <Action ID="CheckAndStandUp" />
+        <Action ID="GoBackInField">
+            <input_port name="valve" type="double" default="0.5">Distance from the boundary to stop when returning to the field</input_port>
+        </Action>
+        <Action ID="GoToFreekickPosition">
+            <input_port name="side" type="std::string" default="attack">attack | defense</input_port>
+            <input_port name="attack_dist" type="double" default="0.7">attack side target dist to ball</input_port>
+            <input_port name="defense_dist" type="double" default="1.9">defense side target dist to ball</input_port>
+            <input_port name="vx_limit" type="double" default="1.2">vx limit</input_port>
+            <input_port name="vy_limit" type="double" default="0.5">vy limit</input_port>
+        </Action>
+        <Action ID="GoToGoalBlockingPosition">
+            <input_port name="dist_tolerance" type="double" default="0.8">dist tolerance, within which considered arrived.</input_port>
+            <input_port name="theta_tolerance" type="double" default="0.8">theta tolerance, winin which considered arrived.</input_port>
+            <input_port name="vx_limit" type="double" default="0.1">x speed limit</input_port>
+            <input_port name="vy_limit" type="double" default="0.1">y speed limit</input_port>
+            <input_port name="dist_to_goalline" type="double" default="2.5">Distance from the robot to the goal line</input_port>
+        </Action>
+        <Action ID="GoToReadyPosition">
+            <input_port name="dist_tolerance" type="double" default="0.8">x tolerance</input_port>
+            <input_port name="theta_tolerance" type="double" default="0.5">theta tolerance</input_port>
+            <input_port name="vx_limit" type="double" default="0.8">vx limit</input_port>
+            <input_port name="vy_limit" type="double" default="0.5">vy limit</input_port>
+        </Action>
+        <Action ID="GoalieDecide">
+            <input_port name="chase_threshold" type="double" default="1.0">If the distance exceeds this value, execute the chase action</input_port>
+            <input_port name="adjust_angle_tolerance" type="double" default="0.1">If the angle is less than this value, consider adjust successful</input_port>
+            <input_port name="adjust_y_tolerance" type="double" default="0.1">If the y-direction offset is less than this value, consider y-direction adjust successful</input_port>
+            <input_port name="decision_in" type="std::string" default="">Used to read the previous decision</input_port>
+            <input_port name="auto_visual_kick_enable_dist_min" type="double" default="2.0">Minimum distance for enabling auto visual kick</input_port>
+            <input_port name="auto_visual_kick_enable_dist_max" type="double" default="3.0">Maximum distance for enabling auto visual kick</input_port>
+            <input_port name="auto_visual_kick_enable_angle" type="double" default="0.785">Angle range for enabling auto visual kick</input_port>
+            <input_port name="auto_visual_kick_obstacle_dist_threshold" type="double" default="3.0">Obstacle distance threshold for auto visual kick, if an obstacle is within this distance, auto visual kick is not executed</input_port>
+            <input_port name="auto_visual_kick_obstacle_angle_threshold" type="double" default="1.744">Obstacle angle threshold for auto visual kick, if an obstacle is within this angle, auto visual kick is not executed</input_port>
+            <output_port name="decision_out" type="std::string" />
+        </Action>
+        <Action ID="Kick">
+            <input_port name="min_msec_kick" type="double" default="500">Minimum duration for the kick action (milliseconds)</input_port>
+            <input_port name="msecs_stablize" type="double" default="1000">Duration to stabilize before kicking (milliseconds)</input_port>
+            <input_port name="speed_limit" type="double" default="0.8">Maximum speed for the kick action</input_port>
+        </Action>
+        <Action ID="MoveHead">
+            <input_port name="pitch" type="double" default="0">target head pitch</input_port>
+            <input_port name="yaw" type="double" default="0">target head yaw</input_port>
+        </Action>
+        <Action ID="MoveToPoseOnField">
+            <input_port name="x" type="double" default="0">Target x coordinate in the Field frame</input_port>
+            <input_port name="y" type="double" default="0">Target y coordinate in the Field frame</input_port>
+            <input_port name="theta" type="double" default="0">Target final orientation in the Field frame</input_port>
+            <input_port name="long_range_threshold" type="double" default="1.5">If the distance to the target point exceeds this value, prioritize moving towards it rather than fine-tuning position and orientation</input_port>
+            <input_port name="turn_threshold" type="double" default="0.4">When the distance is long, if the direction to the target point exceeds this value, turn towards the target point first</input_port>
+            <input_port name="vx_limit" type="double" default="0.8">x speed limit</input_port>
+            <input_port name="vy_limit" type="double" default="0.5">y speed limit</input_port>
+            <input_port name="vtheta_limit" type="double" default="0.2">theta speed limit</input_port>
+            <input_port name="x_tolerance" type="double" default="0.5">x tolerance</input_port>
+            <input_port name="y_tolerance" type="double" default="0.5">y tolerance</input_port>
+            <input_port name="theta_tolerance" type="double" default="0.5">theta tolerance</input_port>
+            <input_port name="avoid_obstacle" type="bool" default="false">Whether to avoid obstacles</input_port>
+        </Action>
+        <Action ID="PrintMsg">
+            <input_port name="msg" type="std::string" />
+        </Action>
+        <Action ID="RLVisionKick">
+            <input_port name="max_msec_kick" type="double" default="10000">Maximum duration for the kick action (milliseconds)</input_port>
+            <input_port name="min_msec_kick" type="double" default="3000">Minimum duration for the kick action (milliseconds)</input_port>
+            <input_port name="range" type="double" default="1.5">Range within which the strategy is considered effective</input_port>
+            <input_port name="auto_visual_kick_enable_dist_min" type="double" default="0.0">Minimum distance for enabling auto visual kick</input_port>
+            <input_port name="auto_visual_kick_enable_dist_max" type="double" default="4.0">Maximum distance for enabling auto visual kick</input_port>
+            <input_port name="auto_visual_kick_enable_angle" type="double" default="0.785">Angle range for enabling auto visual kick</input_port>
+            <input_port name="auto_visual_kick_enable_goal_angle" type="double" default="0.35">Angle range for enabling auto visual kick towards the goal</input_port>
+            <input_port name="auto_visual_kick_obstacle_dist_threshold" type="double" default="1.0">Distance threshold for obstacles during auto visual kick, if an obstacle is within this distance, auto visual kick will not be executed</input_port>
+            <input_port name="auto_visual_kick_obstacle_angle_threshold" type="double" default="1.744">Angle threshold for obstacles in front during auto visual kick, if an obstacle is within this angle, auto visual kick will not be executed</input_port>
+        </Action>
+        <Action ID="RobotFindBall">
+            <input_port name="vyaw_limit" type="double" default="1.0">Maximum turning speed when searching for the ball</input_port>
+        </Action>
+        <Action ID="SelfLocate">
+            <input_port name="mode" type="std::string" default="enter_field">must be one of [trust_direction, face_forward, fall_recovery]</input_port>
+            <input_port name="msecs_interval" type="double" default="10000">Prevent overly frequent calibration; if last calibration was within this interval, do not recalibrate.</input_port>
+        </Action>
+        <Action ID="SelfLocate1M">
+            <input_port name="msecs_interval" type="double" default="1000">Prevent overly frequent calibration; if last calibration was within this interval, do not recalibrate.</input_port>
+            <input_port name="max_dist" type="double" default="2.0">Only calibrate when marker distance to robot is less than this value (shorter distance yields more accurate measurement).</input_port>
+            <input_port name="max_drift" type="double" default="1.0">After calibration, the displacement from the original position must be less than this value; otherwise calibration is considered failed.</input_port>
+            <input_port name="validate" type="bool" default="true">After calibration, validate with other markers; require less than locator's max residual</input_port>
+        </Action>
+        <Action ID="SelfLocate2T">
+            <input_port name="msecs_interval" type="double" default="1000">Prevent overly frequent calibration; if last calibration was within this interval, do not recalibrate.</input_port>
+            <input_port name="max_dist" type="double" default="2.0">Only calibrate when both TCross markers are within this distance to the robot (shorter distance yields more accurate measurement).</input_port>
+            <input_port name="max_drift" type="double" default="1.0">After calibration, the displacement from the original position must be less than this value; otherwise calibration is considered failed.</input_port>
+            <input_port name="validate" type="bool" default="true">After calibration, validate with other markers, requiring less than locator's max residual</input_port>
+        </Action>
+        <Action ID="SelfLocate2X">
+            <input_port name="msecs_interval" type="double" default="1000">Prevent overly frequent calibration; if last calibration was within this interval, do not recalibrate.</input_port>
+            <input_port name="max_dist" type="double" default="2.0">Only calibrate when penalty point distance to robot is less than this value (shorter distance yields more accurate measurement).</input_port>
+            <input_port name="max_drift" type="double" default="1.0">After calibration, the displacement from the original position must be less than this value; otherwise calibration is considered failed.</input_port>
+            <input_port name="validate" type="bool" default="true">After calibration, validate with other markers, requiring less than locator's max residual</input_port>
+        </Action>
+        <Action ID="SelfLocateBorder">
+            <input_port name="msecs_interval" type="double" default="1000">Prevent overly frequent calibration; if last calibration was within this interval, do not recalibrate.</input_port>
+            <input_port name="max_dist" type="double" default="2.0">Only calibrate when border distance to robot is less than this value (shorter distance yields more accurate measurement).</input_port>
+            <input_port name="max_drift" type="double" default="1.0">After calibration, the displacement from the original position must be less than this value; otherwise calibration is considered failed.</input_port>
+            <input_port name="validate" type="bool" default="true">After calibration, validate with other markers, requiring less than locator's max residual</input_port>
+        </Action>
+        <Action ID="SelfLocateEnterField">
+            <input_port name="msecs_interval" type="double" default="1000">Prevent overly frequent calibration; if last calibration was within this interval, do not recalibrate.</input_port>
+        </Action>
+        <Action ID="SelfLocateLT">
+            <input_port name="msecs_interval" type="double" default="1000">Prevent overly frequent calibration; if last calibration was within this interval, do not recalibrate.</input_port>
+            <input_port name="max_dist" type="double" default="2.0">Only calibrate when penalty point distance to robot is less than this value (shorter distance yields more accurate measurement).</input_port>
+            <input_port name="max_drift" type="double" default="1.0">After calibration, the displacement from the original position must be less than this value; otherwise calibration is considered failed.</input_port>
+            <input_port name="validate" type="bool" default="true">After calibration, validate with other markers, requiring less than locator's max residual</input_port>
+        </Action>
+        <Action ID="SelfLocatePT">
+            <input_port name="msecs_interval" type="double" default="1000">Prevent overly frequent calibration; if last calibration was within this interval, do not recalibrate.</input_port>
+            <input_port name="max_dist" type="double" default="2.0">Only calibrate when penalty point distance to robot is less than this value (shorter distance yields more accurate measurement).</input_port>
+            <input_port name="max_drift" type="double" default="1.0">After calibration, the displacement from the original position must be less than this value; otherwise calibration is considered failed.</input_port>
+            <input_port name="validate" type="bool" default="true">After calibration, validate with other markers, requiring less than locator's max residual</input_port>
+        </Action>
+        <Action ID="SetVelocity">
+            <input_port name="x" type="double" default="0">Default x is 0</input_port>
+            <input_port name="y" type="double" default="0">Default y is 0</input_port>
+            <input_port name="theta" type="double" default="0">Default  theta is 0</input_port>
+        </Action>
+        <Action ID="SimpleChase">
+            <input_port name="stop_dist" type="double" default="1.0">Distance from the ball to stop moving towards it</input_port>
+            <input_port name="stop_angle" type="double" default="0.1">Angle of the ball to stop turning towards it</input_port>
+            <input_port name="vy_limit" type="double" default="0.2">Limit Y direction speed to prevent walking instability. Must be less than the robot's maximum speed 0.4 to take effect</input_port>
+            <input_port name="vx_limit" type="double" default="0.6">Limit X direction speed to prevent walking instability. Must be less than the robot's maximum speed 1.2 to take effect</input_port>
+        </Action>
+        <Action ID="StandStill">
+            <input_port name="msecs" type="int" default="1000">Duration to stand still (milliseconds)</input_port>
+        </Action>
+        <Action ID="StepOnSpot" />
+        <Action ID="StrikerDecide">
+            <input_port name="chase_threshold" type="double" default="1.0">If the distance exceeds this value, execute the chase action</input_port>
+            <input_port name="decision_in" type="std::string" default="">Used to read the previous decision</input_port>
+            <input_port name="position" type="std::string" default="offense">offense | defense, determines the direction to kick the ball</input_port>
+            <output_port name="decision_out" type="std::string" />
+        </Action>
+        <Action ID="TurnOnSpot">
+            <input_port name="rad" type="double" default="0">How many radians to turn, positive for left</input_port>
+            <input_port name="towards_ball" type="bool" default="false">If true, ignore the sign of rad and turn towards the last seen ball direction</input_port>
+        </Action>
+        <Action ID="WaveHand">
+            <input_port name="action" type="std::string" default="start">start | stop</input_port>
+        </Action>
+    </TreeNodesModel>
+</root>

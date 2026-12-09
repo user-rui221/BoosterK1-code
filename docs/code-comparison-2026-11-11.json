@@ -1,0 +1,1496 @@
+{
+  "changed": [
+    {
+      "path": "scripts/sim_start.sh",
+      "old": 693,
+      "new": 718
+    },
+    {
+      "path": "scripts/sim_start_multi.sh",
+      "old": 1595,
+      "new": 1620
+    },
+    {
+      "path": "src/brain/behavior_trees/game.xml",
+      "old": 5898,
+      "new": 5942
+    },
+    {
+      "path": "src/brain/config/config.yaml",
+      "old": 3285,
+      "new": 3748
+    },
+    {
+      "path": "src/brain/include/brain.h",
+      "old": 11928,
+      "new": 13125
+    },
+    {
+      "path": "src/brain/include/brain_config.h",
+      "old": 3638,
+      "new": 3872
+    },
+    {
+      "path": "src/brain/include/brain_data.h",
+      "old": 5634,
+      "new": 5832
+    },
+    {
+      "path": "src/brain/include/brain_tree.h",
+      "old": 23453,
+      "new": 23583
+    },
+    {
+      "path": "src/brain/include/robot_client.h",
+      "old": 3928,
+      "new": 4284
+    },
+    {
+      "path": "src/brain/launch/launch.py",
+      "old": 5438,
+      "new": 6181
+    },
+    {
+      "path": "src/brain/src/brain.cpp",
+      "old": 107305,
+      "new": 116301
+    },
+    {
+      "path": "src/brain/src/brain_communication.cpp",
+      "old": 21714,
+      "new": 21992
+    },
+    {
+      "path": "src/brain/src/brain_config.cpp",
+      "old": 21369,
+      "new": 22782
+    },
+    {
+      "path": "src/brain/src/brain_tree.cpp",
+      "old": 50407,
+      "new": 50883
+    },
+    {
+      "path": "src/brain/src/locator.cpp",
+      "old": 41482,
+      "new": 42490
+    },
+    {
+      "path": "src/brain/src/robot_client.cpp",
+      "old": 20198,
+      "new": 20508
+    },
+    {
+      "path": "src/game_controller/CMakeLists.txt",
+      "old": 837,
+      "new": 846
+    },
+    {
+      "path": "src/game_controller/include/game_controller_node.h",
+      "old": 819,
+      "new": 1344
+    },
+    {
+      "path": "src/game_controller/launch/launch.py",
+      "old": 1007,
+      "new": 1446
+    },
+    {
+      "path": "src/game_controller/src/game_controller_node.cpp",
+      "old": 11110,
+      "new": 13750
+    },
+    {
+      "path": "src/vision/src/vision_node.cpp",
+      "old": 39413,
+      "new": 39447
+    }
+  ],
+  "added": [
+    {
+      "path": ".vscode/settings.json",
+      "size": 136
+    },
+    {
+      "path": "AGENTS.md",
+      "size": 6725
+    },
+    {
+      "path": "docs/2026-11-06.md",
+      "size": 17139
+    },
+    {
+      "path": "docs/2026-11-07.md",
+      "size": 14708
+    },
+    {
+      "path": "docs/2026-11-10.md",
+      "size": 22880
+    },
+    {
+      "path": "docs/2026-11-11.md",
+      "size": 8070
+    },
+    {
+      "path": "docs/README.md",
+      "size": 706
+    },
+    {
+      "path": "docs/round-reset.md",
+      "size": 3419
+    },
+    {
+      "path": "docs/simulation-localization.md",
+      "size": 5539
+    },
+    {
+      "path": "src/brain/src/round_reset.cpp",
+      "size": 3964
+    },
+    {
+      "path": "tools/localization/test_ground_truth.py",
+      "size": 10445
+    },
+    {
+      "path": "tools/localization/test_round_reset.py",
+      "size": 7448
+    },
+    {
+      "path": "tools/referee_box/.gitignore",
+      "size": 45
+    },
+    {
+      "path": "tools/referee_box/DESKTOP_README.md",
+      "size": 7332
+    },
+    {
+      "path": "tools/referee_box/LICENSE",
+      "size": 11356
+    },
+    {
+      "path": "tools/referee_box/README.md",
+      "size": 4330
+    },
+    {
+      "path": "tools/referee_box/build_linux.sh",
+      "size": 2043
+    },
+    {
+      "path": "tools/referee_box/desktop.py",
+      "size": 15649
+    },
+    {
+      "path": "tools/referee_box/desktop_core.py",
+      "size": 6837
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox-linux-x86_64.tar.gz",
+      "size": 57688179
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox-source.tar.gz",
+      "size": 37663
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/COPYRIGHT-libxcb-cursor",
+      "size": 1779
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/LICENSE",
+      "size": 11356
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/README.md",
+      "size": 7332
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/RefereeBox",
+      "size": 1107736
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6Core.so.6",
+      "size": 7244416
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6DBus.so.6",
+      "size": 852968
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6EglFSDeviceIntegration.so.6",
+      "size": 307352
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6EglFsKmsSupport.so.6",
+      "size": 162288
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6Gui.so.6",
+      "size": 11098104
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6Network.so.6",
+      "size": 2158080
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6OpenGL.so.6",
+      "size": 702568
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6Svg.so.6",
+      "size": 572392
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6WaylandClient.so.6",
+      "size": 1094320
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6WaylandEglClientHwIntegration.so.6",
+      "size": 72192
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6Widgets.so.6",
+      "size": 8044512
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6WlShellIntegration.so.6",
+      "size": 150784
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libQt6XcbQpa.so.6",
+      "size": 775624
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libicudata.so.73",
+      "size": 32035888
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libicui18n.so.73",
+      "size": 4477136
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/lib/libicuuc.so.73",
+      "size": 2571736
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/egldeviceintegrations/libqeglfs-emu-integration.so",
+      "size": 39496
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/egldeviceintegrations/libqeglfs-kms-egldevice-integration.so",
+      "size": 154192
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/egldeviceintegrations/libqeglfs-x11-integration.so",
+      "size": 31304
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/generic/libqevdevkeyboardplugin.so",
+      "size": 80840
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/generic/libqevdevmouseplugin.so",
+      "size": 73152
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/generic/libqevdevtabletplugin.so",
+      "size": 64456
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/generic/libqevdevtouchplugin.so",
+      "size": 134336
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/generic/libqtuiotouchplugin.so",
+      "size": 97088
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/iconengines/libqsvgicon.so",
+      "size": 80440
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/imageformats/libqgif.so",
+      "size": 47672
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/imageformats/libqicns.so",
+      "size": 55864
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/imageformats/libqico.so",
+      "size": 47672
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/imageformats/libqjpeg.so",
+      "size": 531000
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/imageformats/libqsvg.so",
+      "size": 35384
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/imageformats/libqtga.so",
+      "size": 35384
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/imageformats/libqtiff.so",
+      "size": 514632
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/imageformats/libqwbmp.so",
+      "size": 31288
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/imageformats/libqwebp.so",
+      "size": 510712
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/networkinformation/libqglib.so",
+      "size": 27320
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/networkinformation/libqnetworkmanager.so",
+      "size": 81600
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforminputcontexts/libcomposeplatforminputcontextplugin.so",
+      "size": 35536
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforminputcontexts/libibusplatforminputcontextplugin.so",
+      "size": 185296
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqeglfs.so",
+      "size": 23096
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqlinuxfb.so",
+      "size": 377400
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqminimal.so",
+      "size": 43576
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqminimalegl.so",
+      "size": 47680
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqoffscreen.so",
+      "size": 125504
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqvkkhrdisplay.so",
+      "size": 229184
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqvnc.so",
+      "size": 130488
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqwayland-egl.so",
+      "size": 31296
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqwayland-generic.so",
+      "size": 23104
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platforms/libqxcb.so",
+      "size": 23096
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platformthemes/libqgtk3.so",
+      "size": 287160
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/platformthemes/libqxdgdesktopportal.so",
+      "size": 126784
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/tls/libqcertonlybackend.so",
+      "size": 105024
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/tls/libqopensslbackend.so",
+      "size": 387792
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-decoration-client/libadwaita.so",
+      "size": 122040
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-decoration-client/libbradient.so",
+      "size": 51768
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-graphics-integration-client/libdmabuf-server.so",
+      "size": 35472
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-graphics-integration-client/libdrm-egl-server.so",
+      "size": 35456
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-graphics-integration-client/libqt-plugin-wayland-egl.so",
+      "size": 23112
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-graphics-integration-client/libshm-emulation-server.so",
+      "size": 35464
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-graphics-integration-client/libvulkan-server.so",
+      "size": 35456
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-shell-integration/libfullscreen-shell-v1.so",
+      "size": 43672
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-shell-integration/libivi-shell.so",
+      "size": 68376
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-shell-integration/libqt-shell.so",
+      "size": 55928
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-shell-integration/libwl-shell-plugin.so",
+      "size": 23104
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/wayland-shell-integration/libxdg-shell.so",
+      "size": 130376
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/xcbglintegrations/libqxcb-egl-integration.so",
+      "size": 59976
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/plugins/xcbglintegrations/libqxcb-glx-integration.so",
+      "size": 84584
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_ar.qm",
+      "size": 104
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_bg.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_ca.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_cs.qm",
+      "size": 95
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_da.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_de.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_en.qm",
+      "size": 33
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_es.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_fa.qm",
+      "size": 84
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_fi.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_fr.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_gd.qm",
+      "size": 70
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_gl.qm",
+      "size": 323590
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_he.qm",
+      "size": 57
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_ar.qm",
+      "size": 8743
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_bg.qm",
+      "size": 10599
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_ca.qm",
+      "size": 7426
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_cs.qm",
+      "size": 15297
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_da.qm",
+      "size": 4795
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_de.qm",
+      "size": 7569
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_en.qm",
+      "size": 33
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_es.qm",
+      "size": 10704
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_fr.qm",
+      "size": 3573
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_gl.qm",
+      "size": 10891
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_hr.qm",
+      "size": 5170
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_hu.qm",
+      "size": 7255
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_it.qm",
+      "size": 10612
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_ja.qm",
+      "size": 7917
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_ka.qm",
+      "size": 7091
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_ko.qm",
+      "size": 5708
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_nl.qm",
+      "size": 5087
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_nn.qm",
+      "size": 6934
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_pl.qm",
+      "size": 9673
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_pt_BR.qm",
+      "size": 15776
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_ru.qm",
+      "size": 7288
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_sk.qm",
+      "size": 10388
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_sl.qm",
+      "size": 10363
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_tr.qm",
+      "size": 6735
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_uk.qm",
+      "size": 9750
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_zh_CN.qm",
+      "size": 5115
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_help_zh_TW.qm",
+      "size": 5160
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_hr.qm",
+      "size": 102
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_hu.qm",
+      "size": 84
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_it.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_ja.qm",
+      "size": 84
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_ka.qm",
+      "size": 94
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_ko.qm",
+      "size": 84
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_lg.qm",
+      "size": 57
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_lt.qm",
+      "size": 165383
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_lv.qm",
+      "size": 63
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_nl.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_nn.qm",
+      "size": 91
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_pl.qm",
+      "size": 99
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_pt_BR.qm",
+      "size": 106
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_pt_PT.qm",
+      "size": 70334
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_ru.qm",
+      "size": 102
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_sk.qm",
+      "size": 95
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_sl.qm",
+      "size": 228428
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_sv.qm",
+      "size": 65865
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_tr.qm",
+      "size": 84
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_uk.qm",
+      "size": 102
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_zh_CN.qm",
+      "size": 99
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qt_zh_TW.qm",
+      "size": 99
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_ar.qm",
+      "size": 160017
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_bg.qm",
+      "size": 165337
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_ca.qm",
+      "size": 209899
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_cs.qm",
+      "size": 174701
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_da.qm",
+      "size": 181387
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_de.qm",
+      "size": 222470
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_en.qm",
+      "size": 33
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_es.qm",
+      "size": 165170
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_fa.qm",
+      "size": 148156
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_fi.qm",
+      "size": 179941
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_fr.qm",
+      "size": 159463
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_gd.qm",
+      "size": 189580
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_he.qm",
+      "size": 138690
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_hr.qm",
+      "size": 149711
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_hu.qm",
+      "size": 205885
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_it.qm",
+      "size": 161166
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_ja.qm",
+      "size": 129913
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_ka.qm",
+      "size": 201105
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_ko.qm",
+      "size": 156799
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_lg.qm",
+      "size": 240171
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_lv.qm",
+      "size": 153608
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_nl.qm",
+      "size": 202861
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_nn.qm",
+      "size": 196424
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_pl.qm",
+      "size": 162962
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_pt_BR.qm",
+      "size": 208516
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_ru.qm",
+      "size": 203767
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_sk.qm",
+      "size": 125763
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_tr.qm",
+      "size": 190755
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_uk.qm",
+      "size": 158274
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_zh_CN.qm",
+      "size": 136673
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/Qt/translations/qtbase_zh_TW.qm",
+      "size": 126185
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/QtCore.abi3.so",
+      "size": 4037288
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/QtDBus.abi3.so",
+      "size": 352424
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/QtGui.abi3.so",
+      "size": 4833576
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/QtNetwork.abi3.so",
+      "size": 1273976
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/QtWidgets.abi3.so",
+      "size": 6871640
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/PySide6/libpyside6.abi3.so.6.8",
+      "size": 242408
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/base_library.zip",
+      "size": 879993
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6Core.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6DBus.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6EglFSDeviceIntegration.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6EglFsKmsSupport.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6Gui.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6Network.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6OpenGL.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6Svg.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6WaylandClient.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6WaylandEglClientHwIntegration.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6Widgets.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6WlShellIntegration.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libQt6XcbQpa.so.6",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libX11-xcb.so.1",
+      "size": 14048
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libX11.so.6",
+      "size": 1306280
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXau.so.6",
+      "size": 18720
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXcomposite.so.1",
+      "size": 14488
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXcursor.so.1",
+      "size": 43488
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXdamage.so.1",
+      "size": 14512
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXdmcp.so.6",
+      "size": 26800
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXext.so.6",
+      "size": 81640
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXfixes.so.3",
+      "size": 30912
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXi.so.6",
+      "size": 76320
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXinerama.so.1",
+      "size": 18736
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXrandr.so.2",
+      "size": 47504
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libXrender.so.1",
+      "size": 47728
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libatk-1.0.so.0",
+      "size": 165968
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libatk-bridge-2.0.so.0",
+      "size": 223272
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libatspi.so.0",
+      "size": 231808
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libblkid.so.1",
+      "size": 220208
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libbrotlicommon.so.1",
+      "size": 137560
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libbrotlidec.so.1",
+      "size": 51512
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libbsd.so.0",
+      "size": 89096
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libbz2.so.1.0",
+      "size": 74848
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libcairo-gobject.so.2",
+      "size": 42920
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libcairo.so.2",
+      "size": 1203976
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libcap.so.2",
+      "size": 39024
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libcom_err.so.2",
+      "size": 18504
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libcrypto.so.3",
+      "size": 4455728
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libdatrie.so.1",
+      "size": 34888
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libdbus-1.so.3",
+      "size": 313656
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libepoxy.so.0",
+      "size": 1263344
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libexpat.so.1",
+      "size": 198968
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libffi.so.8",
+      "size": 47688
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libfontconfig.so.1",
+      "size": 298120
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libfreetype.so.6",
+      "size": 813128
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libfribidi.so.0",
+      "size": 108864
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgcc_s.so.1",
+      "size": 125488
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgcrypt.so.20",
+      "size": 1304464
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgdk-3.so.0",
+      "size": 1068344
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgdk_pixbuf-2.0.so.0",
+      "size": 190840
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgio-2.0.so.0",
+      "size": 1932688
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libglib-2.0.so.0",
+      "size": 1281808
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgmodule-2.0.so.0",
+      "size": 22736
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgobject-2.0.so.0",
+      "size": 387464
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgpg-error.so.0",
+      "size": 149760
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgraphite2.so.3",
+      "size": 158000
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgssapi_krb5.so.2",
+      "size": 338648
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgthread-2.0.so.0",
+      "size": 14488
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libgtk-3.so.0",
+      "size": 8533424
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libharfbuzz.so.0",
+      "size": 844624
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libicudata.so.73",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libicui18n.so.73",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libicuuc.so.73",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libjpeg.so.8",
+      "size": 522960
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libk5crypto.so.3",
+      "size": 182864
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libkeyutils.so.1",
+      "size": 22600
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libkrb5.so.3",
+      "size": 827936
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libkrb5support.so.0",
+      "size": 52016
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/liblz4.so.1",
+      "size": 125152
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/liblzma.so.5",
+      "size": 170456
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libmd.so.0",
+      "size": 47472
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libmount.so.1",
+      "size": 273064
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libmpdec.so.3",
+      "size": 187200
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libpango-1.0.so.0",
+      "size": 417528
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libpangocairo-1.0.so.0",
+      "size": 67712
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libpangoft2-1.0.so.0",
+      "size": 104440
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libpcre.so.3",
+      "size": 477296
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libpcre2-8.so.0",
+      "size": 613064
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libpixman-1.so.0",
+      "size": 694448
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libpng16.so.16",
+      "size": 235592
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libpyside6.abi3.so.6.8",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libpython3.10.so.1.0",
+      "size": 5834688
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libselinux.so.1",
+      "size": 166280
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libshiboken6.abi3.so.6.8",
+      "size": "link"
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libssl.so.3",
+      "size": 671960
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libstdc++.so.6",
+      "size": 2260296
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libsystemd.so.0",
+      "size": 807936
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libthai.so.0",
+      "size": 41152
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libuuid.so.1",
+      "size": 30936
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-cursor.so.0",
+      "size": 24080
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-glx.so.0",
+      "size": 112856
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-icccm.so.4",
+      "size": 22616
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-image.so.0",
+      "size": 18688
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-keysyms.so.1",
+      "size": 14488
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-randr.so.0",
+      "size": 71912
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-render-util.so.0",
+      "size": 22864
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-render.so.0",
+      "size": 55544
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-shape.so.0",
+      "size": 14552
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-shm.so.0",
+      "size": 14568
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-sync.so.1",
+      "size": 35064
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-util.so.1",
+      "size": 31096
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-xfixes.so.0",
+      "size": 35032
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxcb-xkb.so.1",
+      "size": 116984
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxkbcommon-x11.so.0",
+      "size": 39864
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libxkbcommon.so.0",
+      "size": 285232
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libz.so.1",
+      "size": 108936
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/libzstd.so.1",
+      "size": 841808
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_bz2.cpython-310-x86_64-linux-gnu.so",
+      "size": 32120
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_codecs_cn.cpython-310-x86_64-linux-gnu.so",
+      "size": 154128
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_codecs_hk.cpython-310-x86_64-linux-gnu.so",
+      "size": 162352
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_codecs_iso2022.cpython-310-x86_64-linux-gnu.so",
+      "size": 31248
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_codecs_jp.cpython-310-x86_64-linux-gnu.so",
+      "size": 272912
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_codecs_kr.cpython-310-x86_64-linux-gnu.so",
+      "size": 141840
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_codecs_tw.cpython-310-x86_64-linux-gnu.so",
+      "size": 113168
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_contextvars.cpython-310-x86_64-linux-gnu.so",
+      "size": 14536
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_decimal.cpython-310-x86_64-linux-gnu.so",
+      "size": 180632
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_hashlib.cpython-310-x86_64-linux-gnu.so",
+      "size": 63728
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_json.cpython-310-x86_64-linux-gnu.so",
+      "size": 49160
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_lzma.cpython-310-x86_64-linux-gnu.so",
+      "size": 45240
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_multibytecodec.cpython-310-x86_64-linux-gnu.so",
+      "size": 50328
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_opcode.cpython-310-x86_64-linux-gnu.so",
+      "size": 14672
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_ssl.cpython-310-x86_64-linux-gnu.so",
+      "size": 221200
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/_uuid.cpython-310-x86_64-linux-gnu.so",
+      "size": 14688
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/python3.10/lib-dynload/resource.cpython-310-x86_64-linux-gnu.so",
+      "size": 19424
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/shiboken6/Shiboken.abi3.so",
+      "size": 23728
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/_internal/shiboken6/libshiboken6.abi3.so.6.8",
+      "size": 433520
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/third_party_licenses/NOTICE.txt",
+      "size": 763
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/third_party_licenses/PySide6-Essentials/METADATA.txt",
+      "size": 3910
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/third_party_licenses/Qt-GPL-3.txt",
+      "size": 35147
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/third_party_licenses/Qt-LGPL-3.txt",
+      "size": 7651
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/third_party_licenses/pyinstaller/METADATA.txt",
+      "size": 8517
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/third_party_licenses/pyinstaller/pyinstaller-6.22.3.dist-info/licenses/COPYING.txt",
+      "size": 32604
+    },
+    {
+      "path": "tools/referee_box/dist/RefereeBox/third_party_licenses/shiboken6/METADATA.txt",
+      "size": 2701
+    },
+    {
+      "path": "tools/referee_box/linux-libs/COPYRIGHT-libxcb-cursor",
+      "size": 1779
+    },
+    {
+      "path": "tools/referee_box/linux-libs/libxcb-cursor.so.0",
+      "size": 24080
+    },
+    {
+      "path": "tools/referee_box/prepare_linux_libs.sh",
+      "size": 971
+    },
+    {
+      "path": "tools/referee_box/referee_box.py",
+      "size": 10013
+    },
+    {
+      "path": "tools/referee_box/requirements-build.txt",
+      "size": 48
+    },
+    {
+      "path": "tools/referee_box/requirements-desktop.txt",
+      "size": 26
+    },
+    {
+      "path": "tools/referee_box/run_desktop.sh",
+      "size": 359
+    },
+    {
+      "path": "tools/referee_box/setup_linux.sh",
+      "size": 426
+    },
+    {
+      "path": "tools/referee_box/test_desktop.py",
+      "size": 4210
+    },
+    {
+      "path": "tools/referee_box/test_referee_box.py",
+      "size": 3431
+    },
+    {
+      "path": "tools/referee_box/test_reset.py",
+      "size": 6892
+    },
+    {
+      "path": "tools/referee_box/third_party_licenses/NOTICE.txt",
+      "size": 763
+    },
+    {
+      "path": "tools/referee_box/third_party_licenses/Qt-GPL-3.txt",
+      "size": 35147
+    },
+    {
+      "path": "tools/referee_box/third_party_licenses/Qt-LGPL-3.txt",
+      "size": 7651
+    },
+    {
+      "path": "tools/vision_viewer/README.md",
+      "size": 4039
+    },
+    {
+      "path": "tools/vision_viewer/index.html",
+      "size": 7118
+    },
+    {
+      "path": "tools/vision_viewer/local_proxy.py",
+      "size": 1621
+    },
+    {
+      "path": "tools/vision_viewer/run.sh",
+      "size": 172
+    },
+    {
+      "path": "tools/vision_viewer/test_viewer.py",
+      "size": 1832
+    },
+    {
+      "path": "tools/vision_viewer/viewer.py",
+      "size": 7506
+    }
+  ],
+  "removed": []
+}

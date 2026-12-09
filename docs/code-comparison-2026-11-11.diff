@@ -1,0 +1,1235 @@
+--- baseline/scripts/sim_start.sh
++++ current/scripts/sim_start.sh
+@@ -18,5 +18,5 @@
+ echo "[START BRAIN]"
+ nohup ros2 launch brain launch.py sim:=true "$@"  > brain.log 2>&1 &
+ echo "[START GAME_CONTROLLER]"
+-nohup ros2 launch game_controller launch.py sim:=true > game_controller.log 2>&1 &
++nohup ros2 launch game_controller launch.py sim:=true port:="${GC_PORT:-3838}" > game_controller.log 2>&1 &
+ echo "[DONE]"
+
+--- baseline/scripts/sim_start_multi.sh
++++ current/scripts/sim_start_multi.sh
+@@ -12,7 +12,7 @@
+ 
+ echo "[START ROBOCUP NODES]"
+ echo "[START GAME_CONTROLLER]"
+-nohup ros2 launch game_controller launch.py sim:=true > game_controller.log 2>&1 &
++nohup ros2 launch game_controller launch.py sim:=true port:="${GC_PORT:-3838}" > game_controller.log 2>&1 &
+ 
+ # define robot configurations: name, team_id, player_id, role
+ declare -a ROBOTS=(
+
+--- baseline/src/brain/behavior_trees/game.xml
++++ current/src/brain/behavior_trees/game.xml
+@@ -43,6 +43,7 @@
+ 
+                     <ReactiveSequence _while="gc_game_sub_state_type=='NONE'" name="normal play">
+                         <ReactiveSequence _while="gc_game_state=='INITIAL'" name="stand at the field entrance position">
++                            <SetVelocity />
+                             <CamScanField _while="!odom_calibrated"/>
+                             <SubTree ID="CamFindAndTrackBall" _autoremap="true" _while="odom_calibrated" />
+                             <SelfLocateEnterField />
+
+--- baseline/src/brain/config/config.yaml
++++ current/src/brain/config/config.yaml
+@@ -1,7 +1,16 @@
+ brain_node:
+   ros__parameters:
++    # Startup-only selection; restart brain after changing these settings.
++    localization:
++      source: vision # vision | simulation_ground_truth
++      ground_truth_topic: /soccer/sim/localization/robot_pose # exact topic, no automatic suffix
++      timeout_sec: 0.5 # monotonic wall time since last valid message
++      translation_x: 0.0 # metres; world -> brain field
++      translation_y: 0.0
++      rotation_yaw: 0.0 # radians; use pi when attacking world -X
++
+     game:
+-      team_id: 29 # must be consistent with GameControl
++      team_id: 1 # must be consistent with GameControl
+       player_id: 1 # 1 | 2 | 3 | 4 | 5
+       field_type: "adult_size" # adult_size | kid_size | robo_league
+       player_role: "striker" # striker | goal_keeper
+
+--- baseline/src/brain/include/brain.h
++++ current/src/brain/include/brain.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <string>
++#include <deque>
+ #include <rclcpp/rclcpp.hpp>
+ #include <opencv2/opencv.hpp>
+ #include <std_msgs/msg/string.hpp>
+@@ -89,6 +90,22 @@
+ 
+     // Called in the ROS2 loop
+     void tick();
++    // Requests are queued by ROS callbacks and executed only by the tick thread.
++    void resetRound();
++    void roundResetCallback(const std_msgs::msg::String &msg);
++    bool roundResetPending = false;
++    bool roundNeedsLocalization = false;
++    uint64_t roundGeneration = 0;
++    rclcpp::Time roundResetTime{0, 0, RCL_ROS_TIME};
++    string pendingResetId;
++    std::deque<string> completedResetIds;
++    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr roundResetSubscription;
++    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr roundResetStatus;
++    int lastScore = 0;
++    Point kickoffBallPos{};
++    rclcpp::Time kickoffWaitTime{0, 0, RCL_ROS_TIME};
++    rclcpp::Time lastTmBallPosTime{0, 0, RCL_ROS_TIME};
++    rclcpp::Time lastSeenRealBallTime{0, 0, RCL_ROS_TIME};
+ 
+     // Handle special states, such as kickoff, free kick, etc.
+     void handleSpecialStates();
+@@ -126,6 +143,12 @@
+     bool isBoundingBoxInCenter(BoundingBox boundingBox, double xRatio = 0.8, double yRatio = 0.8);
+ 
+     void calibrateOdom(double x, double y, double theta);
++    bool localizationReady();
++    void haltForInvalidLocalization();
++    void groundTruthCallback(const geometry_msgs::msg::Pose2D &msg);
++    void synchronizeOdomTransform();
++    // Serializes decision and sensor callbacks in ground-truth mode.
++    std::recursive_mutex localizationMutex;
+ 
+     double msecsSince(rclcpp::Time time);
+ 
+@@ -268,6 +291,7 @@
+     void logDebugInfo();
+ 
+ 
++    rclcpp::Subscription<geometry_msgs::msg::Pose2D>::SharedPtr groundTruthSubscription;
+     rclcpp::Subscription<sensor_msgs::msg::Joy>::SharedPtr joySubscription;
+     rclcpp::Subscription<game_controller_interface::msg::GameControlData>::SharedPtr gameControlSubscription;
+     rclcpp::Subscription<vision_interface::msg::Detections>::SharedPtr detectionsSubscription;
+
+--- baseline/src/brain/include/brain_config.h
++++ current/src/brain/include/brain_config.h
+@@ -27,6 +27,13 @@
+ public:
+     // Pointer to ROS2 node used to access parameters
+     BrainConfig(Brain *argBrain);
++
++    // Cached at startup: subscription and source must change together.
++    bool useGroundTruth = false;
++    string groundTruthTopic;
++    double groundTruthTimeout = 0.5;
++    Pose2D groundTruthTransform;
++    void loadLocalization();
+ 
+     int get_player_id();
+     int get_team_id();
+
+--- baseline/src/brain/include/brain_data.h
++++ current/src/brain/include/brain_data.h
+@@ -2,6 +2,7 @@
+ 
+ #include <string>
+ #include <mutex>
++#include <chrono>
+ #include <tuple>
+ 
+ #include <sensor_msgs/msg/image.hpp>
+@@ -40,6 +41,11 @@
+     /* ------------------------------------ Data recording ------------------------------------ */
+ 
+    
++    bool groundTruthReceived = false;
++    bool groundTruthBlocked = true;
++    bool groundTruthKickActive = false;
++    std::chrono::steady_clock::time_point groundTruthReceivedAt;
++
+     Pose2D robotPoseToOdom;  
+     Pose2D odomToField;      
+     Pose2D robotPoseToField; 
+
+--- baseline/src/brain/include/brain_tree.h
++++ current/src/brain/include/brain_tree.h
+@@ -20,6 +20,8 @@
+     void init();
+ 
+     void tick();
++    void resetRound();
++    void halt() { tree.haltTree(); }
+ 
+     // get entry on blackboard
+     template <typename T>
+@@ -85,7 +87,7 @@
+ 
+ private:
+     Brain *brain;
+-    double lastDeltaDir; 
++    double lastDeltaDir = 0;
+     rclcpp::Time timeLastTick; 
+ };
+ 
+@@ -227,7 +229,7 @@
+ 
+     NodeStatus onRunning() override;
+ 
+-    void onHalted() override {};
++    void onHalted() override;
+ 
+ private:
+     double _lastAngle; 
+@@ -259,6 +261,8 @@
+ 
+ private:
+     Brain *brain;
++    string targetType = "direct";
++    double circleBackDir = 1.0;
+     string _state;     
+     double _dir = 1.0; 
+ };
+
+--- baseline/src/brain/include/robot_client.h
++++ current/src/brain/include/robot_client.h
+@@ -2,6 +2,7 @@
+ 
+ #include <iostream>
+ #include <string>
++#include "types.h"
+ 
+ #include "booster_interface/srv/rpc_service.hpp"
+ #include "booster_interface/msg/booster_api_req_msg.hpp"
+@@ -22,6 +23,7 @@
+     RobotClient(Brain* argBrain) : brain(argBrain) {}
+ 
+     void init(string robot_name);
++    void resetRound();
+ 
+     /**
+      * @brief 
+@@ -124,7 +126,14 @@
+     int call(booster_interface::msg::BoosterApiReqMsg msg);
+     rclcpp::Publisher<booster_msgs::msg::RpcReqMsg>::SharedPtr publisher;
+     Brain *brain;
+-    double _vx, _vy, _vtheta;
++    double _vx = 0, _vy = 0, _vtheta = 0;
++    Pose2D target_temp_r{};
++    rclcpp::Time timeEndTempTarget{0, 0, RCL_ROS_TIME};
++    double breakOscillate = 0;
++    string mode2 = "longRange", mode3 = "longRange";
++    bool isBacking = false, should_avoid_in_move = false;
++    rclcpp::Time timeEndAvoid{0, 0, RCL_ROS_TIME};
++    double avoidDir = 1;
+     rclcpp::Time _lastCmdTime;
+     rclcpp::Time _lastNonZeroCmdTime;
+ };
+--- baseline/src/brain/launch/launch.py
++++ current/src/brain/launch/launch.py
+@@ -35,6 +35,12 @@
+             "vision_config_path": vision_config_file,
+             "vision_config_local_path": vision_config_local_file,
+     }
++
++    for name, kind in [('source', str), ('ground_truth_topic', str), ('timeout_sec', float),
++                       ('translation_x', float), ('translation_y', float), ('rotation_yaw', float)]:
++        value = context.perform_substitution(LaunchConfiguration('localization_' + name))
++        if value != '':
++            config['localization.' + name] = kind(value)
+ 
+     role = context.perform_substitution(LaunchConfiguration('role'))
+     if not role == '':
+@@ -81,7 +87,11 @@
+ 
+ 
+ def generate_launch_description():
+-    return LaunchDescription([
++    localization_args = [DeclareLaunchArgument('localization_' + name, default_value='',
++                         description='Override localization.' + name + ' (restart required)')
++                         for name in ['source', 'ground_truth_topic', 'timeout_sec',
++                                      'translation_x', 'translation_y', 'rotation_yaw']]
++    return LaunchDescription(localization_args + [
+         DeclareLaunchArgument(
+             'vision_config_path',
+             default_value=os.path.join(os.path.dirname(__file__), '../../../../vision/share/vision/config'),
+
+--- baseline/src/brain/src/brain.cpp
++++ current/src/brain/src/brain.cpp
+@@ -117,6 +117,16 @@
+     declare_parameter<double>("RLVisionKick.autoVisualKickEnableDistMax", 1.5);
+     declare_parameter<double>("RLVisionKick.autoVisualKickEnableAngle", 0.5);
+     
++    rcl_interfaces::msg::ParameterDescriptor localizationDescriptor;
++    localizationDescriptor.read_only = true;
++    localizationDescriptor.description = "Localization configuration; restart brain to change";
++    declare_parameter<string>("localization.source", "vision", localizationDescriptor);
++    declare_parameter<string>("localization.ground_truth_topic", "/soccer/sim/localization/robot_pose", localizationDescriptor);
++    declare_parameter<double>("localization.timeout_sec", 0.5, localizationDescriptor);
++    declare_parameter<double>("localization.translation_x", 0.0, localizationDescriptor);
++    declare_parameter<double>("localization.translation_y", 0.0, localizationDescriptor);
++    declare_parameter<double>("localization.rotation_yaw", 0.0, localizationDescriptor);
++
+     declare_parameter<int>("locator.min_marker_count", 5);
+     declare_parameter<double>("locator.max_residual", 0.3);
+ 
+@@ -146,8 +156,13 @@
+     
+     config = std::make_shared<BrainConfig>(this);
+     loadConfig();
++    config->loadLocalization();
+ 
+     data = std::make_shared<BrainData>();
++    if (config->useGroundTruth) {
++        data->ball = GameObject();
++        data->tmBall = GameObject();
++    }
+     locator = std::make_shared<Locator>();
+     log = std::make_shared<BrainLog>(this);
+     tree = std::make_shared<BrainTree>(this);
+@@ -180,6 +195,18 @@
+     }
+     data->tmLastCmdChangeTime = now;
+ 
++
++    if (config->useGroundTruth) {
++        groundTruthSubscription = create_subscription<geometry_msgs::msg::Pose2D>(
++            config->groundTruthTopic, rclcpp::SensorDataQoS().keep_last(1),
++            bind(&Brain::groundTruthCallback, this, _1));
++        RCLCPP_WARN(get_logger(), "Waiting for ground truth; movement is inhibited until a valid pose arrives");
++    }
++
++    roundResetStatus = create_publisher<std_msgs::msg::String>("/booster_soccer/round_reset/status", 10);
++    roundResetSubscription = create_subscription<std_msgs::msg::String>(
++        "/booster_soccer/round_reset/request", 10,
++        [this](const std_msgs::msg::String &msg) { roundResetCallback(msg); });
+ 
+     string topic_suffix = "";
+     if(config->get_robot_name() != "") {
+@@ -315,6 +342,28 @@
+ 
+ void Brain::tick()
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
++    if (roundResetPending) resetRound();
++    if (roundNeedsLocalization && tree->getEntry<bool>("odom_calibrated"))
++        roundNeedsLocalization = false;
++    // A new round may not move until its localization has been established.
++    if (roundNeedsLocalization && tree->getEntry<string>("gc_game_state") != "INITIAL") {
++        client->setVelocity(0, 0, 0);
++        return;
++    }
++    if (config->useGroundTruth) {
++        const bool ready = localizationReady();
++        tree->setEntry<bool>("odom_calibrated", ready);
++        if (!ready) {
++            haltForInvalidLocalization();
++            handleCooperation();
++            return;
++        }
++        if (data->groundTruthBlocked)
++            RCLCPP_INFO(get_logger(), "Ground truth available: actions enabled");
++        data->groundTruthBlocked = false;
++    }
+     // Output debug & log related information
+     logDebugInfo();
+     logLags();
+@@ -366,7 +415,7 @@
+         data->isDirectShoot = false;
+     }
+ 
+-    static int lastScore = 0;
++
+     if (data->score > lastScore) {
+         tree->setEntry<bool>("we_just_scored", true);
+         lastScore = data->score;
+@@ -435,7 +484,7 @@
+ 
+ 
+     // Process ball position information reported by teammates
+-    static rclcpp::Time lastTmBallPosTime = get_clock()->now();
++
+     const double TM_BALL_TIMEOUT = 1000.; 
+     const double RANGE_THRESHOLD = config->get_tm_ball_dist_threshold(); 
+     int trustedTMIdx = -1;
+@@ -679,20 +728,20 @@
+ 
+ void Brain::updateKickoffMemory() {
+     
+-    static Point ballPos;
++
+     const double BALL_MOVE_THRESHOLD_FACTOR = 0.15; 
+     const double BALL_MOVE_THRESHOLD_MIN = 0.3; 
+     auto ballMoved = [=]() {
+         if (!data->ballDetected) return false; 
+         double range = data->ball.range;
+         double threshold = max(range * BALL_MOVE_THRESHOLD_FACTOR, BALL_MOVE_THRESHOLD_MIN);
+-        double posChange = norm(data->ball.posToRobot.x - ballPos.x, data->ball.posToRobot.y - ballPos.y);
++        double posChange = norm(data->ball.posToRobot.x - kickoffBallPos.x, data->ball.posToRobot.y - kickoffBallPos.y);
+         return posChange > threshold;
+     };
+-    static rclcpp::Time kickOffTime;
++
+     const double TIMEOUT = 1000 * 10; 
+     auto timeReached = [=]() {
+-        return msecsSince(kickOffTime) > TIMEOUT;
++        return msecsSince(kickoffWaitTime) > TIMEOUT;
+     };
+     bool isWaitingForKickoff = (
+         (tree->getEntry<string>("gc_game_state") == "SET"  || tree->getEntry<string>("gc_game_state") == "READY")
+@@ -703,8 +752,8 @@
+         && !tree->getEntry<bool>("gc_is_sub_state_kickoff_side")
+     );
+     if ( isWaitingForFreekickKickoff || isWaitingForKickoff) {
+-        ballPos = data->ball.posToRobot;
+-        kickOffTime = get_clock()->now();
++        kickoffBallPos = data->ball.posToRobot;
++        kickoffWaitTime = get_clock()->now();
+         tree->setEntry<bool>("wait_for_opponent_kickoff", true);
+     } else if (tree->getEntry<bool>("wait_for_opponent_kickoff")) {
+         if (ballMoved() || timeReached()) {
+@@ -932,6 +981,7 @@
+ 
+ void Brain::calibrateOdom(double x, double y, double theta)
+ {
++    if (config->useGroundTruth) return; // Ground truth is the only field-pose writer.
+ 
+     double x_or, y_or, theta_or; // or = odom to robot
+     x_or = -cos(data->robotPoseToOdom.theta) * data->robotPoseToOdom.x - sin(data->robotPoseToOdom.theta) * data->robotPoseToOdom.y;
+@@ -971,11 +1021,15 @@
+         updateFieldPos(goalposts[i]);
+     }
+     
++    data->setGoalposts(goalposts);
++
+     // markers
+     auto markings = data->getMarkings();
+     for (int i = 0; i < markings.size(); i++) {
+         updateFieldPos(markings[i]);
+     }
++
++    data->setMarkings(markings);
+ 
+     // relog
+     vector<GameObject> gameObjects = {};
+@@ -1045,6 +1099,8 @@
+ 
+ void Brain::joystickCallback(const booster_interface::msg::RemoteControllerState &joy)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
+     auto log_ = [=](string msg) {
+         log->debug("joystick", msg);
+     };
+@@ -1097,6 +1153,8 @@
+ 
+ void Brain::gameControlCallback(const game_controller_interface::msg::GameControlData &msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
+     if (get_parameter(GAME_AGENT_MODE_PARAM).as_bool()) {
+         prtWarn("Agent mode, ignore game control");
+         return;
+@@ -1115,7 +1173,15 @@
+ 
+     int teamId = config->get_team_id();
+     int playerId = config->get_player_id();
++    if (msg.state >= gameStateMap.size() || msg.secondary_state_info[1] >= 3 ||
++        playerId < 1 || playerId > HL_MAX_NUM_PLAYERS ||
++        (msg.teams[0].team_number != teamId && msg.teams[1].team_number != teamId) ||
++        msg.teams[0].players.size() < HL_MAX_NUM_PLAYERS ||
++        msg.teams[1].players.size() < HL_MAX_NUM_PLAYERS) return;
+     string gameState = gameStateMap[static_cast<int>(msg.state)];
++    if (gameState == "INITIAL" && lastGameState != "INITIAL") roundResetPending = true;
++    // An explicit reset owns INITIAL until the tick thread has completed cleanup.
++    if (roundResetPending && gameState != "INITIAL") return;
+     tree->setEntry<string>("gc_game_state", gameState);
+     bool isKickOffSide = (msg.kick_off_team == teamId); // Whether our team is the kickoff side
+     tree->setEntry<bool>("gc_is_kickoff_side", isKickOffSide);
+@@ -1228,12 +1294,16 @@
+ 
+ void Brain::detectionsCallback(const vision_interface::msg::Detections &msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
++    if (!localizationReady()) return;
+     // std::lock_guard<std::mutex> guard(data->brainMutex);
+     
+     // auto detection_time_stamp = msg.header.stamp;
+     // rclcpp::Time timePoint(detection_time_stamp.sec, detection_time_stamp.nanosec);
+     data->camConnected = true;
+     auto timePoint = timePointFromHeader(msg.header);
++    if (roundGeneration && timePoint < roundResetTime) return;
+ 
+     auto now = get_clock()->now();
+     data->timeLastDet = timePoint; // Used to output delay information during debugging
+@@ -1290,7 +1360,11 @@
+ 
+ void Brain::fieldLineCallback(const vision_interface::msg::LineSegments &msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
++    if (!localizationReady()) return;
+     auto timePoint = timePointFromHeader(msg.header);
++    if (roundGeneration && timePoint < roundResetTime) return;
+ 
+     auto now = get_clock()->now();
+     data->timeLastLineDet = timePoint; // Used to output delay information during debugging
+@@ -1320,11 +1394,17 @@
+ 
+ void Brain::odometerCallback(const booster_interface::msg::Odometer &msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
+ 
+     data->robotPoseToOdom.x = msg.x * config->get_robot_odom_factor();
+     data->robotPoseToOdom.y = msg.y * config->get_robot_odom_factor();
+     data->robotPoseToOdom.theta = msg.theta;
+ 
++    if (config->useGroundTruth) {
++        if (data->groundTruthReceived) synchronizeOdomTransform();
++        return;
++    }
+     // Based on Odom information, update the robot's position in the Field coordinate system
+     transCoord(
+         data->robotPoseToOdom.x, data->robotPoseToOdom.y, data->robotPoseToOdom.theta,
+@@ -1336,6 +1416,8 @@
+ 
+ void Brain::lowStateCallback(const booster_interface::msg::LowState &msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
+     data->headYaw = msg.motor_state_serial[0].q;
+     data->headPitch = msg.motor_state_serial[1].q;
+     log->debug("head_angles", format("pitch: %.1f, yaw: %.1f", data->headYaw, data->headPitch));
+@@ -1343,12 +1425,16 @@
+ 
+ void Brain::imageCameraInfoCallback(const sensor_msgs::msg::CameraInfo::SharedPtr msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
+     config->cameraImageWidth = msg->width;
+     config->cameraImageHeight = msg->height;
+ }
+ 
+ void Brain::depthCameraInfoCallback(const sensor_msgs::msg::CameraInfo::SharedPtr msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
+ 
+     // Using CameraInfo, calculate the camera's fovx and fovy
+     config->depthCameraFx = static_cast<double>(msg->k[0]);
+@@ -1363,6 +1449,8 @@
+ 
+ void Brain::headPoseCallback(const geometry_msgs::msg::Pose& msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
+     // Calculate head_to_base matrix
+     Eigen::Matrix4d headToBase = Eigen::Matrix4d::Identity();
+     
+@@ -1388,6 +1476,8 @@
+ 
+ void Brain::recoveryStateCallback(const booster_interface::msg::RawBytesMsg &msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
+     // uint8_t state; // IS_READY = 0, IS_FALLING = 1, HAS_FALLEN = 2, IS_GETTING_UP = 3,  
+     // uint8_t is_recovery_available; // 1 for available, 0 for not available
+     // Using RobotRecoveryState structure, convert msg inside msg to RobotRecoveryState
+@@ -1690,7 +1780,6 @@
+ 
+ void Brain::detectProcessBalls(const vector<GameObject> &ballObjs)
+ {
+-    static rclcpp::Time lastSeenRealBallTime; 
+     double bestConfidence = 0;
+     int indexRealBall = -1;  // Which ball is considered real, -1 means no ball detected
+ 
+@@ -1815,6 +1904,7 @@
+ 
+ void Brain::detectProcessVisionBox(const vision_interface::msg::Detections &msg) {    
+     auto timePoint = timePointFromHeader(msg.header);
++    if (roundGeneration && timePoint < roundResetTime) return;
+ 
+     // Process and record vision information
+     VisionBox vbox;
+@@ -1950,6 +2040,10 @@
+ 
+ void Brain::compressedDepthImageCallback(const sensor_msgs::msg::CompressedImage::SharedPtr msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
++    if (!localizationReady()) return;
++    if (roundGeneration && timePointFromHeader(msg->header) < roundResetTime) return;
+     try {
+         // Decode compressed image
+         cv::Mat compressed_data = cv::Mat(msg->data);
+@@ -1980,6 +2074,10 @@
+ 
+ void Brain::depthImageCallback(const sensor_msgs::msg::Image::ConstSharedPtr &msg)
+ {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
++    if (!localizationReady()) return;
++    if (roundGeneration && timePointFromHeader(msg->header) < roundResetTime) return;
+     try {
+         // Check if the image data is valid
+         if (msg->data.empty() || msg->height == 0 || msg->width == 0) {
+@@ -2380,6 +2478,8 @@
+ 
+ 
+ void Brain::agentCommandCallback(const std_msgs::msg::String::SharedPtr msg) {
++    std::unique_lock<std::recursive_mutex> localizationLock(localizationMutex, std::defer_lock);
++    localizationLock.lock();
+     RCLCPP_INFO(get_logger(), "Received agent command: %s", msg->data.c_str());
+ 
+     data->timeLastGamecontrolMsg = get_clock()->now();
+@@ -2640,4 +2740,84 @@
+     }
+     
+     pubTeammatesPoses->publish(msg);
+-}+}
++// Pose2D has no timestamp: freshness here is reception freshness, not simulation age.
++bool Brain::localizationReady() {
++    if (!config->useGroundTruth) return true;
++    std::lock_guard<std::recursive_mutex> lock(localizationMutex);
++    return data->groundTruthReceived && get_clock()->now() >= data->lastSuccessfulLocalizeTime &&
++        std::chrono::duration<double>(std::chrono::steady_clock::now() - data->groundTruthReceivedAt).count()
++            <= config->groundTruthTimeout;
++}
++
++void Brain::synchronizeOdomTransform() {
++    const auto &r = data->robotPoseToOdom;
++    const auto &f = data->robotPoseToField;
++    const double a = toPInPI(f.theta - r.theta);
++    data->odomToField = {f.x - cos(a)*r.x + sin(a)*r.y,
++                         f.y - sin(a)*r.x - cos(a)*r.y, a};
++}
++
++void Brain::groundTruthCallback(const geometry_msgs::msg::Pose2D &msg) {
++    std::lock_guard<std::recursive_mutex> lock(localizationMutex);
++    if (!std::isfinite(msg.x) || !std::isfinite(msg.y) || !std::isfinite(msg.theta)) {
++        data->groundTruthReceived = false;
++        return;
++    }
++    const bool clockReset = data->groundTruthReceived &&
++        get_clock()->now() < data->lastSuccessfulLocalizeTime;
++    const bool recovering = !localizationReady() || clockReset;
++    if (clockReset) roundResetTime = get_clock()->now();
++    if (recovering) {
++        data->groundTruthReceived = false;
++        haltForInvalidLocalization();
++    }
++    const auto &t = config->groundTruthTransform;
++    Pose2D pose;
++    transCoord(msg.x, msg.y, msg.theta, t.x, t.y, t.theta, pose.x, pose.y, pose.theta);
++    pose.theta = toPInPI(pose.theta);
++    if (!std::isfinite(pose.x) || !std::isfinite(pose.y) || !std::isfinite(pose.theta)) {
++        data->groundTruthReceived = false;
++        return;
++    }
++    data->robotPoseToField = pose;
++    synchronizeOdomTransform();
++    data->groundTruthReceived = true;
++    data->groundTruthReceivedAt = std::chrono::steady_clock::now();
++    data->lastSuccessfulLocalizeTime = get_clock()->now();
++    tree->setEntry<bool>("odom_calibrated", true);
++    if (recovering) {
++        // Old detections may belong to a pre-reset world; require fresh observations.
++        data->ballDetected = false;
++        data->ball = GameObject();
++        data->ball.timePoint = get_clock()->now();
++        data->tmBall = GameObject();
++        data->tmBall.timePoint = get_clock()->now();
++        tree->setEntry<bool>("tm_ball_pos_reliable", false);
++        data->shouldExitRLVisionKick = false;
++        data->setRobots({});
++        data->setObstacles({});
++        data->setGoalposts({});
++        data->setMarkings({});
++        data->setFieldLines({});
++        tree->setEntry<bool>("ball_location_known", false);
++        tree->setEntry<bool>("ball_out", false);
++    }
++    // Existing field observations remain fixed; new detections use the latest pose.
++    // updateMemory() derives their current robot-relative positions on the next tick.
++}
++
++void Brain::haltForInvalidLocalization() {
++    tree->setEntry<bool>("odom_calibrated", false);
++    if (!data->groundTruthBlocked) {
++        tree->halt();
++        if (data->groundTruthKickActive) {
++            client->RLVisionKick(false);
++            client->robocupWalk();
++        }
++        data->tmImInVisualKick = false;
++        RCLCPP_WARN(get_logger(), "Ground truth lost/invalid/reset: actions halted");
++    }
++    data->groundTruthBlocked = true;
++    client->setVelocity(0, 0, 0);
++}
+
+--- baseline/src/brain/src/brain_communication.cpp
++++ current/src/brain/src/brain_communication.cpp
+@@ -308,6 +308,7 @@
+             continue;
+         }
+ 
++        std::lock_guard<std::recursive_mutex> stateLock(brain->localizationMutex);
+         if (msg.playerId == brain->config->get_player_id()) {  // Ignore own messages
+             continue;
+         } else {
+@@ -374,6 +375,7 @@
+         msg.teamId = brain->config->get_team_id();
+         msg.playerId = brain->config->get_player_id();
+         
++        std::unique_lock<std::recursive_mutex> stateLock(brain->localizationMutex);
+         string role = brain->tree->getEntry<string>("player_role");
+         if (role == "striker") {
+             msg.playerRole = 1;
+@@ -413,6 +415,7 @@
+                     << RESET_CODE << endl;
+             }
+         }
++        stateLock.unlock();
+         this_thread::sleep_for(chrono::milliseconds(UNICAST_INTERVAL_MS));
+     }
+ }
+@@ -509,6 +512,7 @@
+             continue;
+         }
+ 
++        std::lock_guard<std::recursive_mutex> stateLock(brain->localizationMutex);
+         if (msg.playerId == brain->config->get_player_id()) {  // Ignore own messages
+             // Handle own messages
+             cout << CYAN_CODE <<  format(
+
+--- baseline/src/brain/src/brain_config.cpp
++++ current/src/brain/src/brain_config.cpp
+@@ -575,4 +575,24 @@
+     os << "Communication:" << endl;
+     os << "    enableCom = " << get_enable_com() << endl;
+     os << "----------------------------------------" << endl;
+-}+}
++void BrainConfig::loadLocalization() {
++    auto node = static_cast<rclcpp::Node*>(brain);
++    auto source = node->get_parameter("localization.source").as_string();
++    if (source != "vision" && source != "simulation_ground_truth")
++        throw std::invalid_argument("localization.source must be vision or simulation_ground_truth");
++    useGroundTruth = source == "simulation_ground_truth";
++    groundTruthTopic = node->get_parameter("localization.ground_truth_topic").as_string();
++    groundTruthTimeout = node->get_parameter("localization.timeout_sec").as_double();
++    groundTruthTransform = {
++        node->get_parameter("localization.translation_x").as_double(),
++        node->get_parameter("localization.translation_y").as_double(),
++        node->get_parameter("localization.rotation_yaw").as_double()};
++    if (groundTruthTopic.empty() || !std::isfinite(groundTruthTimeout) || groundTruthTimeout <= 0 ||
++        !std::isfinite(groundTruthTransform.x) || !std::isfinite(groundTruthTransform.y) ||
++        !std::isfinite(groundTruthTransform.theta))
++        throw std::invalid_argument("Invalid localization topic, timeout or transform");
++    RCLCPP_INFO(node->get_logger(), "Localization: %s, topic=%s, timeout=%.3fs, transform=(%.3f, %.3f, %.3f)",
++        source.c_str(), groundTruthTopic.c_str(), groundTruthTimeout,
++        groundTruthTransform.x, groundTruthTransform.y, groundTruthTransform.theta);
++}
+
+--- baseline/src/brain/src/brain_tree.cpp
++++ current/src/brain/src/brain_tree.cpp
+@@ -300,8 +300,6 @@
+ 
+     double vx, vy, vtheta;
+     Pose2D target_f, target_r; 
+-    static string targetType = "direct"; 
+-    static double circleBackDir = 1.0; 
+     double dirThreshold = M_PI / 2;
+     if (targetType == "direct") dirThreshold *= 1.2;
+ 
+@@ -344,13 +342,6 @@
+     vx = cap(vx, vxLimit, -vxLimit);
+     vy = cap(vy, vyLimit, -vyLimit);
+     vtheta = cap(vtheta, vthetaLimit, -vthetaLimit);
+-
+-    static double smoothVx = 0.0;
+-    static double smoothVy = 0.0;
+-    static double smoothVtheta = 0.0;
+-    smoothVx = smoothVx * 0.7 + vx * 0.3;
+-    smoothVy = smoothVy * 0.7 + vy * 0.3;
+-    smoothVtheta = smoothVtheta * 0.7 + vtheta * 0.3;
+ 
+     brain->client->setVelocity(vx, vy, vtheta);
+     return NodeStatus::SUCCESS;
+@@ -503,6 +494,7 @@
+     return NodeStatus::RUNNING;
+ }
+ void GoToFreekickPosition::onHalted() {
++    brain->client->setVelocity(0, 0, 0);
+ }
+ 
+ NodeStatus GoToGoalBlockingPosition::tick() {
+@@ -1063,6 +1055,7 @@
+ 
+ void Kick::onHalted()
+ {
++    brain->client->setVelocity(0, 0, 0);
+     _startTime -= rclcpp::Duration(100, 0);
+ }
+ 
+@@ -1254,6 +1247,7 @@
+ 
+ void RobotFindBall::onHalted()
+ {
++    brain->client->setVelocity(0, 0, 0);
+     _turnDir = 1.0;
+ }
+ 
+@@ -1480,6 +1474,8 @@
+ 
+ NodeStatus CalibrateOdom::tick()
+ {
++    if (brain->config->useGroundTruth)
++        return brain->localizationReady() ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+     double x, y, theta;
+     getInput("x", x);
+     getInput("y", y);
+@@ -1500,3 +1496,18 @@
+     return NodeStatus::SUCCESS;
+ }
+ 
++
++void BrainTree::resetRound() {
++    const bool kickoff = getEntry<bool>("gc_is_kickoff_side");
++    const bool penalty = getEntry<bool>("gc_is_under_penalty");
++    halt();
++    init();
++    setEntry<string>("gc_game_state", "INITIAL");
++    setEntry<string>("gc_game_sub_state_type", "NONE");
++    setEntry<string>("gc_game_sub_state", "STOP");
++    setEntry<bool>("gc_is_kickoff_side", kickoff);
++    setEntry<bool>("gc_is_under_penalty", penalty);
++    setEntry<int>("control_state", 3);
++}
++
++void TurnOnSpot::onHalted() { brain->client->setVelocity(0, 0, 0); }
+
+--- baseline/src/brain/src/locator.cpp
++++ current/src/brain/src/locator.cpp
+@@ -347,6 +347,8 @@
+ 
+ NodeStatus SelfLocate::tick()
+ {
++    if (brain->config->useGroundTruth)
++        return brain->localizationReady() ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+     double interval = getInput<double>("msecs_interval").value();
+     if (brain->msecsSince(brain->data->lastSuccessfulLocalizeTime) < interval) return NodeStatus::SUCCESS;
+ 
+@@ -428,6 +430,8 @@
+ 
+ NodeStatus SelfLocateEnterField::tick()
+ {
++    if (brain->config->useGroundTruth)
++        return brain->localizationReady() ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+     double interval = getInput<double>("msecs_interval").value();
+     if (brain->msecsSince(brain->data->lastSuccessfulLocalizeTime) < interval) return NodeStatus::SUCCESS;
+ 
+@@ -497,6 +501,8 @@
+ 
+ NodeStatus SelfLocate1M::tick()
+ {
++    if (brain->config->useGroundTruth)
++        return brain->localizationReady() ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+     double interval = getInput<double>("msecs_interval").value();
+     double maxDist = getInput<double>("max_dist").value();
+     if (brain->client->isStandingStill(2000)) maxDist *= 1.5; 
+@@ -604,6 +610,8 @@
+ 
+ NodeStatus SelfLocate2X::tick()
+ {
++    if (brain->config->useGroundTruth)
++        return brain->localizationReady() ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+     double interval = getInput<double>("msecs_interval").value();
+     double maxDist = getInput<double>("max_dist").value();
+     if (brain->client->isStandingStill(2000)) maxDist *= 1.5; 
+@@ -705,6 +713,8 @@
+ 
+ NodeStatus SelfLocate2T::tick()
+ {
++    if (brain->config->useGroundTruth)
++        return brain->localizationReady() ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+     double interval = getInput<double>("msecs_interval").value();
+     double maxDist = getInput<double>("max_dist").value();
+     if (brain->client->isStandingStill(2000)) maxDist *= 1.5; 
+@@ -821,6 +831,8 @@
+ 
+ NodeStatus SelfLocateLT::tick()
+ {
++    if (brain->config->useGroundTruth)
++        return brain->localizationReady() ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+     double interval = getInput<double>("msecs_interval").value();
+     double maxDist = getInput<double>("max_dist").value();
+     if (brain->client->isStandingStill(2000)) maxDist *= 1.5; 
+@@ -938,6 +950,8 @@
+ 
+ NodeStatus SelfLocatePT::tick()
+ {
++    if (brain->config->useGroundTruth)
++        return brain->localizationReady() ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+     double interval = getInput<double>("msecs_interval").value();
+     double maxDist = getInput<double>("max_dist").value();
+     if (brain->client->isStandingStill(2000)) maxDist *= 1.5; 
+@@ -1054,6 +1068,8 @@
+ 
+ NodeStatus SelfLocateBorder::tick()
+ {
++    if (brain->config->useGroundTruth)
++        return brain->localizationReady() ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
+     double interval = getInput<double>("msecs_interval").value();
+     double maxDist = getInput<double>("max_dist").value();
+     if (brain->client->isStandingStill(2000)) maxDist *= 1.5; 
+
+--- baseline/src/brain/src/robot_client.cpp
++++ current/src/brain/src/robot_client.cpp
+@@ -49,11 +49,14 @@
+ 
+ int RobotClient::RLVisionKick(bool start)
+ {
++    if (start && !brain->localizationReady()) return -1;
++    if (brain->config->useGroundTruth) brain->data->groundTruthKickActive = start;
+     booster_interface::msg::BoosterApiReqMsg msg;
+     msg.api_id = static_cast<int64_t>(booster::robot::b1::LocoApiId::kVisualKick);
+-    nlohmann::json body;
+-    body["start"] = start;  // Add start parameter to indicate whether to enter VisualKick mode
+-    msg.body = body.dump();
++    // The current locomotion API requires both start and a numeric version.
++    const booster::robot::b1::VisualKickParameter parameter(
++        start, booster::robot::b1::VisualKickVersion::kV1);
++    msg.body = parameter.ToJson().dump();
+     std::cout << "RobotClient::RLVisionKick called with start=" << (start ? "true" : "false") << std::endl;
+     return call(msg);
+ }
+@@ -76,6 +79,9 @@
+ 
+ int RobotClient::setVelocity(double x, double y, double theta)
+ {
++    // INITIAL is a stop state, including callbacks or old nodes during a transition.
++    if (brain->tree->getEntry<string>("gc_game_state") == "INITIAL" || brain->roundNeedsLocalization) x = y = theta = 0;
++    if (!brain->localizationReady()) x = y = theta = 0;
+     brain->log->log("RobotClient/setVelocity_in",
+                     format("vx: %.2f  vy: %.2f  vtheta: %.2f", x, y, theta));
+ 
+@@ -148,8 +154,8 @@
+ 
+ int RobotClient::moveToPoseOnField(double tx, double ty, double ttheta, double longRangeThreshold, double turnThreshold, double vxLimit, double vyLimit, double vthetaLimit, double xTolerance, double yTolerance, double thetaTolerance, bool avoidObstacle) {
+     Pose2D target_f, target_r; 
+-    static Pose2D target_temp_r; // for obstacle avoidance
+-    static rclcpp::Time timeEndTempTarget = brain->get_clock()->now(); // Before this time, execute temp_target instead of the actual target
++
++
+ 
+     if (brain->get_clock()->now() < timeEndTempTarget) { // Execute temporary target for obstacle avoidance
+         target_r = target_temp_r;
+@@ -175,7 +181,7 @@
+     }
+ 
+     // Far away
+-    static double breakOscillate = 0.0;
++
+     if (targetDist > longRangeThreshold - breakOscillate)
+     {
+         breakOscillate = 0.5;
+@@ -248,20 +254,20 @@
+ }
+ 
+ int RobotClient::moveToPoseOnField2(double tx, double ty, double ttheta, double longRangeThreshold, double turnThreshold, double vxLimit, double vyLimit, double vthetaLimit, double xTolerance, double yTolerance, double thetaTolerance, bool avoidObstacle) {
+-    static string mode = "longRange";
+-    static bool isBacking = false;
+-    static rclcpp::Time timeEndAvoid = brain->get_clock()->now();
+-    static double avoidDir = 1.0; // 1.0 for turn left, -1.0 for turn right
++
++
++
++
+     const double SAFE_DIST = brain->config->get_safe_distance();
+     const double AVOID_SECS = brain->config->get_avoid_secs();
+ 
+     
+ 
+     double range = norm(tx - brain->data->robotPoseToField.x, ty - brain->data->robotPoseToField.y);
+-    if (range > longRangeThreshold * (mode == "longRange" ? 0.9 : 1.0)) {
+-        mode = "longRange";
++    if (range > longRangeThreshold * (mode2 == "longRange" ? 0.9 : 1.0)) {
++        mode2 = "longRange";
+     } else {
+-        mode = "shortRange";
++        mode2 = "shortRange";
+     }
+ 
+     double vx, vy, vtheta;
+@@ -269,7 +275,7 @@
+     double faceDir = brain->data->robotPoseToField.theta;
+     double tarDir_r = toPInPI(tarDir - faceDir); 
+     auto now = brain->get_clock()->now();
+-    if (mode == "longRange") { 
++    if (mode2 == "longRange") {
+ 
+         if (fabs(tarDir_r) > turnThreshold) { 
+             vx = 0.0;
+@@ -318,7 +324,7 @@
+             }
+ 
+         }
+-    } else if (mode == "shortRange") { 
++    } else if (mode2 == "shortRange") {
+         
+ 
+         vx = range * cos(tarDir_r);
+@@ -349,25 +355,25 @@
+ }
+ 
+ int RobotClient::moveToPoseOnField3(double tx, double ty, double ttheta, double longRangeThreshold, double turnThreshold, double vxLimit, double vyLimit, double vthetaLimit, double xTolerance, double yTolerance, double thetaTolerance, bool avoidObstacle) {
+-    static string mode = "longRange";
+-    static bool should_avoid_in_move = false;
++
++
+     bool isFreekickStartPlacing = brain->isFreekickStartPlacing();
+ 
+     const double SAFE_DIST = isFreekickStartPlacing ? brain->config->get_freekick_start_placing_safe_distance() : brain->config->get_safe_distance();
+     const double AVOID_SECS = isFreekickStartPlacing ? brain->config->get_freekick_start_placing_avoid_secs() : brain->config->get_avoid_secs();
+ 
+     double range = norm(tx - brain->data->robotPoseToField.x, ty - brain->data->robotPoseToField.y);
+-    if (range > longRangeThreshold * (mode == "longRange" ? 0.9 : 1.0)) { 
+-        mode = "longRange";
++    if (range > longRangeThreshold * (mode3 == "longRange" ? 0.9 : 1.0)) {
++        mode3 = "longRange";
+     } else {
+-        mode = "shortRange";
++        mode3 = "shortRange";
+     }
+ 
+     double vx, vy, vtheta;
+     double tarDir = atan2(ty - brain->data->robotPoseToField.y, tx - brain->data->robotPoseToField.x);
+     double faceDir = brain->data->robotPoseToField.theta;
+     double tarDir_r = toPInPI(tarDir - faceDir); 
+-    if (mode == "longRange") { 
++    if (mode3 == "longRange") {
+         if (fabs(tarDir_r) > turnThreshold) { 
+             vx = 0.0;
+             vy = 0.0;
+@@ -424,7 +430,7 @@
+             }
+ 
+         }
+-    } else if (mode == "shortRange") { 
++    } else if (mode3 == "shortRange") {
+ 
+         vx = range * cos(tarDir_r);
+         vy = range * sin(tarDir_r);
+@@ -513,3 +519,14 @@
+ 
+     return min(maxTime, minDist / norm(vx, vy) * 1000);
+ }
++
++void RobotClient::resetRound() {
++    target_temp_r = {};
++    timeEndTempTarget = timeEndAvoid = brain->get_clock()->now();
++    breakOscillate = 0;
++    mode2 = mode3 = "longRange";
++    isBacking = should_avoid_in_move = false;
++    avoidDir = 1;
++    _lastNonZeroCmdTime = _lastCmdTime = brain->get_clock()->now();
++    setVelocity(0, 0, 0);
++}
+
+--- baseline/src/game_controller/CMakeLists.txt
++++ current/src/game_controller/CMakeLists.txt
+@@ -13,7 +13,7 @@
+ 
+ add_executable(game_controller_node src/main.cpp src/game_controller_node.cpp)
+ 
+-ament_target_dependencies(game_controller_node game_controller_interface rclcpp)
++ament_target_dependencies(game_controller_node game_controller_interface rclcpp std_msgs)
+ 
+ target_include_directories(game_controller_node PUBLIC
+   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+
+--- baseline/src/game_controller/include/game_controller_node.h
++++ current/src/game_controller/include/game_controller_node.h
+@@ -3,6 +3,12 @@
+ #include <iostream>
+ #include <string>
+ #include <vector>
++#include <map>
++#include <mutex>
++#include <atomic>
++#include <chrono>
++#include <netinet/in.h>
++#include <std_msgs/msg/string.hpp>
+ #include <rclcpp/rclcpp.hpp>
+ 
+ #include "RoboCupGameControlData.h"
+@@ -26,6 +32,16 @@
+ 
+     void handle_packet(HlRoboCupGameControlData &data, game_controller_interface::msg::GameControlData &msg);
+ 
++    struct ResetPeer {
++        sockaddr_in address;
++        std::chrono::steady_clock::time_point seen;
++    };
++    std::mutex resetMutex;
++    std::map<string, ResetPeer> resetPeers;
++    std::atomic<bool> stopping{false};
++    bool enableTestReset = true;
++    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr resetPublisher;
++    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr resetStatus;
+     int _port;
+     bool _enable_ip_white_list;
+     vector<string> _ip_white_list;
+
+--- baseline/src/game_controller/launch/launch.py
++++ current/src/game_controller/launch/launch.py
+@@ -2,11 +2,16 @@
+ 
+ import launch
+ import os
++from launch.actions import DeclareLaunchArgument
++from launch.substitutions import LaunchConfiguration
++from launch_ros.parameter_descriptions import ParameterValue
+ from launch import LaunchDescription
+ from launch_ros.actions import Node
+ 
+ def generate_launch_description():
+     return LaunchDescription([
++        DeclareLaunchArgument("port", default_value="3838"),
++        DeclareLaunchArgument("enable_test_reset", default_value="true"),
+         Node(
+             package ='game_controller',
+             executable='game_controller_node',
+@@ -15,7 +20,8 @@
+             parameters=[
+                 {
+                     # The port to listen on, default is the GameController broadcast port 3838
+-                    "port": 3838,
++                    "port": ParameterValue(LaunchConfiguration("port"), value_type=int),
++                    "enable_test_reset": ParameterValue(LaunchConfiguration("enable_test_reset"), value_type=bool),
+ 
+                     # control if to enable IP white list check, default False, if True, only packets from IPs in ip_white_list will be accepted
+                     "enable_ip_white_list": False,
+
+--- baseline/src/game_controller/src/game_controller_node.cpp
++++ current/src/game_controller/src/game_controller_node.cpp
+@@ -5,6 +5,8 @@
+ #include <cerrno>
+ #include <cstring>
+ #include <algorithm>
++#include <sstream>
++#include <cctype>
+ 
+ #include "game_controller_node.h"
+ 
+@@ -118,6 +120,19 @@
+     _socket = -1;
+ 
+     declare_parameter<int>("port", 3838);
++    enableTestReset = declare_parameter<bool>("enable_test_reset", true);
++    resetPublisher = create_publisher<std_msgs::msg::String>("/booster_soccer/round_reset/request", 10);
++    resetStatus = create_subscription<std_msgs::msg::String>("/booster_soccer/round_reset/status", 10,
++        [this](const std_msgs::msg::String &msg) {
++            const auto pos = msg.data.rfind(' ');
++            if (pos == string::npos) return;
++            std::lock_guard<std::mutex> lock(resetMutex);
++            auto peer = resetPeers.find(msg.data.substr(0, pos));
++            if (peer == resetPeers.end() || stopping) return;
++            const string reply = "RBA1 " + msg.data;
++            sendto(_socket, reply.data(), reply.size(), 0,
++                reinterpret_cast<const sockaddr *>(&peer->second.address), sizeof(sockaddr_in));
++        });
+     declare_parameter<bool>("enable_ip_white_list", false);
+     declare_parameter<vector<string>>("ip_white_list", vector<string>{});
+ 
+@@ -137,15 +152,9 @@
+ 
+ GameControllerNode::~GameControllerNode()
+ {
+-    if (_socket >= 0)
+-    {
+-        close(_socket);
+-    }
+-
+-    if (_thread.joinable())
+-    {
+-        _thread.join();
+-    }
++    stopping = true;
++    if (_thread.joinable()) _thread.join();
++    if (_socket >= 0) close(_socket);
+ }
+ 
+ 
+@@ -158,6 +167,8 @@
+         throw runtime_error(strerror(errno));
+     }
+ 
++    timeval timeout{0, 200000};
++    setsockopt(_socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+     sockaddr_in addr;
+     addr.sin_family = AF_INET;
+     addr.sin_addr.s_addr = htonl(INADDR_ANY);
+@@ -183,16 +194,46 @@
+     HlRoboCupGameControlData data;
+     game_controller_interface::msg::GameControlData msg;
+ 
+-    while (rclcpp::ok())
+-    {
+-        ssize_t ret = recvfrom(_socket, &data, sizeof(data), 0, (sockaddr *)&remote_addr, &remote_addr_len);
++    while (rclcpp::ok() && !stopping)
++    {
++        char buffer[sizeof(data) + 1]{};
++        remote_addr_len = sizeof(remote_addr);
++        ssize_t ret = recvfrom(_socket, buffer, sizeof(buffer), 0, (sockaddr *)&remote_addr, &remote_addr_len);
+         if (ret < 0)
+         {
++            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue;
+             RCLCPP_ERROR(get_logger(), "receiving UDP message failed: %s", strerror(errno));
+             continue;
+         }
+ 
+         string remote_ip = inet_ntoa(remote_addr.sin_addr);
++        if (!check_ip_white_list(remote_ip)) continue;
++        if (ret >= 5 && std::memcmp(buffer, "RBR1 ", 5) == 0) {
++            if (!enableTestReset || ret > 128) continue;
++            std::istringstream input(string(buffer + 5, ret - 5));
++            string id, extra;
++            int team = 0, player = 0;
++            if (!(input >> id >> team >> player) || (input >> extra) || id.size() != 32 ||
++                !std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isxdigit(c); }) ||
++                team < 1 || team > 255 || player < 1 || player > HL_MAX_NUM_PLAYERS) continue;
++            const string key = id + " " + std::to_string(team) + " " + std::to_string(player);
++            {
++                std::lock_guard<std::mutex> lock(resetMutex);
++                const auto now = std::chrono::steady_clock::now();
++                for (auto it = resetPeers.begin(); it != resetPeers.end();) {
++                    if (now - it->second.seen > std::chrono::seconds(30)) it = resetPeers.erase(it);
++                    else ++it;
++                }
++                if (!resetPeers.count(key) && resetPeers.size() >= 64) continue;
++                resetPeers[key] = {remote_addr, now};
++            }
++            std_msgs::msg::String request;
++            request.data = key;
++            resetPublisher->publish(request);
++            continue;
++        }
++        if (ret != sizeof(SimGameControlData) && ret != sizeof(data)) continue;
++        std::memcpy(&data, buffer, ret);
+ 
+         if (ret == sizeof(SimGameControlData))
+         {
+
+--- baseline/src/vision/src/vision_node.cpp
++++ current/src/vision/src/vision_node.cpp
+@@ -183,7 +183,9 @@
+     bool save_data_nonstationary = as_or<bool>(node["misc"]["save_data_nonstationary"], true);
+     std::string log_root = std::string(std::getenv("HOME")) + "/Workspace/vision_log/" + getTimeString();
+     data_logger_ = save_data_ ? std::make_shared<DataLogger>(log_root, save_data_nonstationary) : nullptr;
+-    data_logger_->LogYAML(node, "vision_local.yaml");
++    if (data_logger_) {
++        data_logger_->LogYAML(node, "vision_local.yaml");
++    }
+     seg_data_syncer_ = std::make_shared<DataSyncer>(false);
+ 
+ 

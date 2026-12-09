@@ -12,7 +12,5 @@ dist
 .DS_Store
 __pycache__/
 *.pyc
-docs/
-/AGENTS.md
 /third_party/onnxruntime-linux-x64-1.23.2/
 /src/vision/model/s1_720v2_best.onnx
