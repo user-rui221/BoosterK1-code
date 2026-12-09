@@ -1,0 +1,98 @@
+<!-- Striker play subtree for Step 3: isolated adjust & diagonal push (ball placed ~0.45 m in front, human at ~1.2-1.5 m) -->
+
+<root BTCPP_format="4">
+    <!--
+      第 3 步有球单测接口（禁用直带与追球，仅测试遇障碍绕球与斜推）：
+      1. push_test_mode（在 PushTestModeInterface 中修改）：
+         - 1：仅测绕球对准（默认安全模式）。无障碍/球过远时停住；检测到正面真人后使用纯单轴绕球对准 ±40°，对准即停住。
+         - 2：绕球对准 + 纯直走斜推 + 原地转弯回正（SingleAxisBallMove，避免 vx + vy 耦合）。
+      2. obstacle_source（在 DribbleAvoidPushInterface 中修改）：
+         - "vision" | "depth" | "both"（默认 "both"）
+      3. AdjustAroundBall 的 orbit_mode 默认为 "sidestep"（纯单轴转向/前后距/纯横移），也可切换为 "turn_walk"（零横移转走绕球）。
+    -->
+    <BehaviorTree ID="DribbleAvoidCalibrate">
+        <CalibrateOdom x="0.0" y="0.0" theta="0.0" />
+    </BehaviorTree>
+
+    <BehaviorTree ID="StrikerPlay">
+        <ReactiveSequence>
+            <RunOnce>
+                <SubTree ID="DribbleAvoidCalibrate" _autoremap="true" />
+            </RunOnce>
+            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+            <Script name="PushTestModeInterface" code="push_test_mode := 2" />
+            <DribbleAvoidDecide name="DribbleAvoidPushInterface"
+                                obstacle_source="both"
+                                include_person="true"
+                                vision_min_confidence="35.0"
+                                depth_min_points="5.0"
+                                ball_exclude_radius="0.25"
+                                base_dir_deg="0.0"
+                                detect_dist="2.0"
+                                corridor_half_width="0.55"
+                                avoid_angle_deg="40.0"
+                                avoid_hold_msec="2500.0"
+                                preferred_side="left"
+                                chase_threshold="0.85"
+                                align_tolerance_deg="15.0"
+                                push_max_range="0.80"
+                                backup_range="0.28"
+                                return_heading_after_push="true"
+                                return_heading_tol_deg="10.0"
+                                return_heading_timeout_msec="3500.0"
+                                push_max_msec="1500.0"
+                                decision_in="{decision}"
+                                decision_out="{decision}"
+                                avoid_active="{avoid_active}"
+                                avoid_side="{avoid_side}"
+                                frontal_blocked="{frontal_blocked}" />
+
+            <SetVelocity name="HoldWhenNoAvoid"
+                         _while="!avoid_active || decision == 'find' || decision == 'chase' || decision == 'dribble'"
+                         x="0.0" y="0.0" theta="0.0" />
+
+            <SetVelocity name="SidestepLeft"
+                         _while="avoid_active &amp;&amp; decision == 'sidestep_left'"
+                         x="0.0" y="0.30" theta="0.0" />
+            <SetVelocity name="SidestepRight"
+                         _while="avoid_active &amp;&amp; decision == 'sidestep_right'"
+                         x="0.0" y="-0.30" theta="0.0" />
+            <SetVelocity name="BackupToAdjust"
+                         _while="avoid_active &amp;&amp; decision == 'backup'"
+                         x="-0.15" y="0.0" theta="0.0" />
+
+            <SingleAxisBallMove name="AdjustAroundBall"
+                                _while="avoid_active &amp;&amp; decision == 'adjust'"
+                                mode="adjust"
+                                orbit_mode="sidestep"
+                                vx_limit="0.25"
+                                vy_limit="0.30"
+                                vtheta_limit="0.55"
+                                turn_kp="1.5"
+                                orbit_range="0.45"
+                                orbit_pos_tol="0.15"
+                                base_dir_deg="0.0"
+                                heading_tol_deg="8.0" />
+
+            <SetVelocity name="Mode1AlignedHold"
+                         _while="avoid_active &amp;&amp; push_test_mode == 1 &amp;&amp; (decision == 'push_avoid' || decision == 'turn_back')"
+                         x="0.0" y="0.0" theta="0.0" />
+
+            <SingleAxisBallMove name="DiagonalPush"
+                                _while="avoid_active &amp;&amp; push_test_mode == 2 &amp;&amp; decision == 'push_avoid'"
+                                mode="push_avoid"
+                                vx_limit="0.45"
+                                vy_limit="0.30"
+                                vtheta_limit="0.55"
+                                turn_kp="1.5" />
+
+            <SingleAxisBallMove name="ReturnHeadingAfterPush"
+                                _while="avoid_active &amp;&amp; push_test_mode == 2 &amp;&amp; decision == 'turn_back'"
+                                mode="turn_back"
+                                vtheta_limit="0.50"
+                                turn_kp="1.5"
+                                base_dir_deg="0.0"
+                                heading_tol_deg="8.0" />
+        </ReactiveSequence>
+    </BehaviorTree>
+</root>

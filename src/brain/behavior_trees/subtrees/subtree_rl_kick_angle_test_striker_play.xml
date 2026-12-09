@@ -1,0 +1,47 @@
+<!-- Striker play subtree for RL visual kick angle test (manual virtual-goal calibration, no visual localization) -->
+
+<root BTCPP_format="4">
+    <!--
+      测试角度接口：只需修改下方 TestKickAngleInterface 中的参数即可切换测试角度。
+      - test_kick_angle_deg: 目标踢球角度（单位：度；0.0=正前，正数=向左踢，负数=向右踢，建议范围 [-90.0, 90.0]）
+      - test_field_half_length: 场地半长（adult_size=7.0，kid_size=4.5，需与 config.yaml 的 game.field_type 一致）
+      - test_virtual_goal_dist: 虚拟球到虚拟球门中心的距离 D（默认 3.0 m；<= 6.0 m 为大力档 power=6.0）
+      - test_ball_init_dist: 球摆放在机器人正前方的初始距离 d_b（默认 0.8 m）
+    -->
+    <BehaviorTree ID="RLKickAngleCalibrate">
+        <Sequence>
+            <Script name="TestKickAngleInterface"
+                    code="test_kick_angle_deg := 60.0; test_field_half_length := 7.0; test_virtual_goal_dist := 3.0; test_ball_init_dist := 0.8" />
+            <Script name="CalcCalibratePose"
+                    code="test_kick_rad := test_kick_angle_deg * 0.017453292519943295; test_r2 := test_kick_rad * test_kick_rad; test_r4 := test_r2 * test_r2; test_r6 := test_r4 * test_r2; test_sin := test_kick_rad * (1.0 - test_r2 / 6.0 + test_r4 / 120.0 - test_r6 / 5040.0); test_cos := 1.0 - test_r2 / 2.0 + test_r4 / 24.0 - test_r6 / 720.0; cal_x := (test_field_half_length - test_virtual_goal_dist) - test_ball_init_dist * test_cos; cal_y := test_ball_init_dist * test_sin; cal_theta := 0.0 - test_kick_rad" />
+            <CalibrateOdom x="{cal_x}" y="{cal_y}" theta="{cal_theta}" />
+            <CalcKickDir cross_threshold="-10.0" />
+        </Sequence>
+    </BehaviorTree>
+
+    <BehaviorTree ID="StrikerPlay">
+        <ReactiveSequence>
+            <!-- Fallback: if entering PLAY directly without SET, calibrate once on the first tick. -->
+            <RunOnce>
+                <SubTree ID="RLKickAngleCalibrate" _autoremap="true" />
+            </RunOnce>
+            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+            <CalcKickDir cross_threshold="-10.0" />
+
+            <Sequence>
+                <RobotFindBall _while="!ball_location_known" vyaw_limit="0.3" />
+                <SimpleChase name="ChaseBall"
+                             _while="ball_location_known &amp;&amp; ball_range >= 0.9"
+                             vx_limit="0.5" vy_limit="0.2" stop_dist="0.35" />
+                <!-- Slow down before RL visual kick and steer instead of sidestepping. -->
+                <SimpleChase name="ApproachBallSlowly"
+                             _while="ball_location_known &amp;&amp; ball_range >= 0.45 &amp;&amp; ball_range &lt; 0.9"
+                             vx_limit="0.3" vy_limit="0.0" stop_dist="0.35" />
+                <!-- Enter RL visual kick below 0.45 m and keep active until ball reaches 1.0 m or is lost. -->
+                <RLVisionKick _skipIf="!ball_location_known || ball_range >= 0.45"
+                              _while="ball_location_known &amp;&amp; ball_range &lt; 1.0"
+                              min_msec_kick="1500" />
+            </Sequence>
+        </ReactiveSequence>
+    </BehaviorTree>
+</root>

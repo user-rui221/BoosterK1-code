@@ -52,6 +52,7 @@ void Brain::resetRound() {
     data->robotBallAngleToField = 0;
     data->lose_ball = false;
     data->setRobots({});
+    data->setPersons({});
     data->setObstacles({});
     data->setGoalposts({});
     data->setMarkings({});

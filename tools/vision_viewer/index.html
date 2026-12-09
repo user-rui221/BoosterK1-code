@@ -1,67 +1,349 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>机器人视觉检测</title>
+<title>机器人视觉检测与状态</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#e5edf8;font:15px system-ui,sans-serif}header{padding:24px 28px;border-bottom:1px solid #28364d}h1{font-size:25px;margin:0 0 8px}p{color:#aebed2;line-height:1.6;margin:8px 0}main{padding:22px 28px;display:grid;grid-template-columns:minmax(0,2fr) minmax(310px,1fr);gap:20px}.panel{background:#121e30;border:1px solid #2b3d56;border-radius:12px;padding:16px}.toolbar{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:15px}button{background:#233b59;color:white;border:1px solid #476485;border-radius:6px;padding:7px 14px;cursor:pointer}canvas{width:100%;height:auto;display:block;background:#050a11;border-radius:6px}#status{font-weight:600;color:#71d9c1}#meta,#topics{font:12px monospace;overflow-wrap:anywhere;color:#aebed2;line-height:1.8}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:10px 5px;text-align:left;border-bottom:1px solid #28364d}th{color:#aebed2}.legend{display:flex;gap:16px;flex-wrap:wrap;padding:15px 0}.legend span{color:#71d9c1}h2{font-size:17px}#error{color:#ffb7a4}@media(max-width:900px){main{grid-template-columns:1fr;padding:14px}header{padding:18px}}
+*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#e5edf8;font:14px system-ui,sans-serif}
+header{padding:18px 24px;border-bottom:1px solid #28364d;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+h1{font-size:22px;margin:0}
+header p{color:#aebed2;margin:4px 0 0;font-size:13px}
+main{padding:18px 24px;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(360px,1fr);gap:18px}
+.stack{display:flex;flex-direction:column;gap:18px}
+.panel{background:#121e30;border:1px solid #2b3d56;border-radius:12px;padding:15px}
+.toolbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+button{background:#233b59;color:#fff;border:1px solid #476485;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
+button:hover{background:#2d4a6e}
+canvas{width:100%;height:auto;display:block;background:#050a11;border-radius:6px}
+#radar{max-height:300px;background:#07101c;border:1px solid #25364e}
+#status{font-weight:600;color:#71d9c1;margin:10px 0 4px}
+#meta,#topics{font:12px monospace;overflow-wrap:anywhere;color:#aebed2;line-height:1.7;white-space:pre-line}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+td,th{padding:7px 5px;text-align:left;border-bottom:1px solid #28364d;vertical-align:top}
+th{color:#aebed2;font-weight:600}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:10px 0 4px;font-size:12.5px}
+.legend span{color:#71d9c1}
+.legend .blk{color:#ff6b6b;font-weight:600}
+.legend .val{color:#ffa940;font-weight:600}
+.legend .ign{color:#8c9bb0}
+h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#error{color:#ffb7a4;margin:4px 0 0}
+.state-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.stat-card{background:#0c1626;border:1px solid #25374f;border-radius:8px;padding:8px 10px}
+.stat-card .k{font-size:11px;color:#8fa5bf;margin-bottom:3px}
+.stat-card .v{font:600 14px monospace;color:#eef5ff;overflow-wrap:anywhere}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11.5px;font-weight:600}
+.b-block{background:rgba(255,77,79,0.2);color:#ff7875;border:1px solid rgba(255,77,79,0.5)}
+.b-valid{background:rgba(255,169,64,0.2);color:#ffc069;border:1px solid rgba(255,169,64,0.5)}
+.b-ign{background:rgba(140,155,176,0.16);color:#9fb0c7;border:1px solid rgba(140,155,176,0.35)}
+.b-ok{background:rgba(99,230,190,0.16);color:#63e6be;border:1px solid rgba(99,230,190,0.4)}
+.scroll-box{max-height:240px;overflow-y:auto;border:1px solid #223249;border-radius:8px}
+.scroll-box table th{position:sticky;top:0;background:#101b2c;z-index:1}
+@media(max-width:980px){main{grid-template-columns:1fr;padding:12px}header{padding:14px}.state-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
-<header><h1>机器人视觉检测</h1><p>只读观察 · 原始相机图像与 ROS 检测结果按时间戳匹配</p></header>
-<main><section class="panel"><div class="toolbar"><label><input id="boxes" type="checkbox" checked> 检测框</label><label><input id="landmarks" type="checkbox"> 只看定位地标</label><button id="pause">暂停画面</button><button id="save">保存当前截图</button></div><canvas id="canvas" width="960" height="540"></canvas><div class="legend"><span>L └ 转角</span><span>T ┬ 三岔交点</span><span>X ╳ 中线与中心圆交点</span><span>P · 罚球点</span></div><p id="status">正在连接…</p><div id="meta"></div><p id="error"></p></section>
-<aside class="panel"><h2>本帧识别结果 <span id="count">0</span></h2><p>坐标为视觉节点输出的机器人基座相对坐标，单位米。显示投影估计；深度估计可展开查看。它们不是球场全局坐标。图中序号与列表对应，仅用于当前帧，不是跨帧跟踪 ID。</p><table><thead><tr><th>类别 / 置信度</th><th>投影坐标 x, y, z</th></tr></thead><tbody id="objects"></tbody></table><p>无框时请看状态提示：“无检测目标”与“未收到检测消息”是两种不同情况。</p><div id="topics"></div></aside></main>
+<header>
+  <div>
+    <h1>机器人视觉检测与状态监控</h1>
+    <p>只读观察 · 图像/检测时间戳匹配 · 有效障碍物（视觉 + 深度走廊判定）与机器人实时状态时间线</p>
+  </div>
+</header>
+<main>
+  <div class="stack">
+    <section class="panel">
+      <div class="toolbar">
+        <label><input id="boxes" type="checkbox" checked> 检测框</label>
+        <label><input id="obsHighlight" type="checkbox" checked> 有效障碍高亮</label>
+        <label><input id="hudToggle" type="checkbox" checked> 画面状态HUD</label>
+        <label><input id="landmarks" type="checkbox"> 只看定位地标</label>
+        <button id="pause">暂停画面</button>
+        <button id="save">保存当前截图</button>
+      </div>
+      <canvas id="canvas" width="960" height="540"></canvas>
+      <div class="legend">
+        <span class="blk">■ 红框：正前阻挡有效障碍</span>
+        <span class="val">■ 橙框：侧向有效障碍</span>
+        <span class="ign">┄ 灰虚线：未达阈值/超距已忽略</span>
+        <span>L └ 转角</span><span>T ┬ 三岔</span><span>X ╳ 中心圆</span><span>P · 罚球点</span>
+      </div>
+      <p id="status">正在连接…</p>
+      <div id="meta"></div>
+      <p id="error"></p>
+    </section>
+
+    <section class="panel">
+      <h2>
+        <span>每时刻状态时间线（状态变化或每 0.5 s 记录）</span>
+        <button id="exportTimeline">导出状态记录(JSON)</button>
+      </h2>
+      <div class="scroll-box">
+        <table>
+          <thead><tr><th>时刻</th><th>比赛</th><th>决策 / 避障</th><th>速度 (vx, vy, vyaw)</th><th>有效障碍 (视觉/深度)</th></tr></thead>
+          <tbody id="timeline"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="panel">
+      <h2>机器人实时状态 <span id="blockBadge" class="badge b-ok">通道畅通</span></h2>
+      <div class="state-grid">
+        <div class="stat-card"><div class="k">比赛状态</div><div id="stGame" class="v">—</div></div>
+        <div class="stat-card"><div class="k">当前决策</div><div id="stDecision" class="v">—</div></div>
+        <div class="stat-card"><div class="k">避障方向</div><div id="stAvoid" class="v">—</div></div>
+        <div class="stat-card"><div class="k">速度 (vx, vy, vyaw)</div><div id="stMove" class="v">—</div></div>
+        <div class="stat-card"><div class="k">有效障碍 (视觉 / 深度)</div><div id="stObs" class="v">—</div></div>
+        <div class="stat-card"><div class="k">位姿 / 头角</div><div id="stPose" class="v">—</div></div>
+      </div>
+      <h2>正前走廊与障碍物俯视图（机器人坐标系）</h2>
+      <canvas id="radar" width="360" height="280"></canvas>
+    </section>
+
+    <aside class="panel">
+      <h2>本帧识别结果 <span id="count">0</span></h2>
+      <p style="color:#aebed2;font-size:12px;margin:0 0 8px">机器人基座相对坐标（米，x 向前、y 向左）。图中 #序号 与列表一一对应。</p>
+      <div class="scroll-box">
+        <table>
+          <thead><tr><th>类别 / 置信度</th><th>障碍判定</th><th>投影坐标 x, y, z</th></tr></thead>
+          <tbody id="objects"></tbody>
+        </table>
+      </div>
+      <div id="topics" style="margin-top:10px"></div>
+    </aside>
+  </div>
+</main>
 <script>
-const $=id=>document.getElementById(id),ctx=$('canvas').getContext('2d');
+const $=id=>document.getElementById(id),ctx=$('canvas').getContext('2d'),rctx=$('radar').getContext('2d');
 let paused=false,last=null,picture=null;
-const colors={LCross:'#63e6be',TCross:'#ffd166',XCross:'#80bdff',PenaltyPoint:'#e5a0ff',Ball:'#ff9478'};
+const colors={LCross:'#63e6be',TCross:'#ffd166',XCross:'#80bdff',PenaltyPoint:'#e5a0ff',Ball:'#ff9478',Goalpost:'#a0c4ff',Person:'#ffa940',Opponent:'#ffa940'};
 const fmt=v=>Number.isFinite(v)?v.toFixed(2):'—';
 const shortNames={LCross:'L',TCross:'T',XCross:'X',PenaltyPoint:'P',Goalpost:'Post',Ball:'Ball',Person:'Person',Opponent:'Opp'};
+const sideZh={left:'左绕 (+)',right:'右绕 (-)',none:'无'};
+
+function drawHud(c,width,height,scale){
+  if(!$('hudToggle').checked||!last)return;
+  const st=last.robot_state||{},obs=last.obstacles||{},dec=st.decision||{},mv=st.move;
+  const line1=`状态: ${st.game_state||'—'} | 决策: ${dec.label_zh||'—'} (${dec.decision||'—'}) | 避障: ${sideZh[dec.avoid_side||'none']||dec.avoid_side}`;
+  const line2=`速度: ${mv?`vx=${fmt(mv.vx)} vy=${fmt(mv.vy)} vyaw=${fmt(mv.vyaw)}`:'—'} | 有效障碍: 视觉${obs.vision_valid_count??0}(阻挡${obs.vision_blocking_count??0}) 深度${obs.depth_valid_count??0}(阻挡${obs.depth_blocking_count??0})`;
+  const pad=8/scale,fontPx=12/scale,lh=16/scale;
+  ctx.font=`600 ${fontPx}px monospace`;
+  const w=Math.min(width-16/scale,Math.max(ctx.measureText(line1).width,ctx.measureText(line2).width)+pad*2);
+  const h=lh*2+pad*1.6,x=8/scale,y=8/scale;
+  ctx.fillStyle='rgba(8,14,26,0.82)';
+  ctx.fillRect(x,y,w,h);
+  const blocked=((obs.vision_blocking_count||0)+(obs.depth_blocking_count||0))>0;
+  ctx.strokeStyle=blocked?'#ff4d4f':'#3b5375';
+  ctx.lineWidth=1.5/scale;
+  ctx.strokeRect(x,y,w,h);
+  ctx.fillStyle=blocked?'#ff9c9e':'#71d9c1';
+  ctx.fillText(line1,x+pad,y+pad+fontPx*0.85);
+  ctx.fillStyle='#e5edf8';
+  ctx.fillText(line2,x+pad,y+pad+lh+fontPx*0.85);
+}
+
+function drawRadar(){
+  if(!last)return;
+  const c=$('radar'),w=c.clientWidth||360,h=260,dpr=window.devicePixelRatio||1;
+  c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);
+  rctx.setTransform(dpr,0,0,dpr,0,0);
+  rctx.clearRect(0,0,w,h);
+  const obs=last.obstacles||{},params=obs.params||{};
+  const detectDist=params.detect_dist||2.0,halfW=params.corridor_half_width||0.55;
+  const maxR=detectDist+0.5,latMax=Math.max(1.6,halfW*2.2);
+  const padB=24,padT=14,scaleY=(h-padB-padT)/maxR,scaleX=(w/2-18)/latMax,scale=Math.min(scaleX,scaleY);
+  const ox=w/2,oy=h-padB;
+  const toPx=(rx,ry)=>[ox-ry*scale,oy-rx*scale];
+
+  // Grid rings
+  rctx.strokeStyle='#1c2d45';rctx.lineWidth=1;
+  for(const d of [0.5,1.0,1.5,2.0,2.5]){
+    if(d>maxR)continue;
+    rctx.beginPath();rctx.arc(ox,oy,d*scale,Math.PI,0);rctx.stroke();
+    rctx.fillStyle='#607793';rctx.font='10px monospace';
+    rctx.fillText(`${d.toFixed(1)}m`,ox+4,oy-d*scale+10);
+  }
+
+  // Frontal blocking corridor [0.20, detectDist] x [-halfW, +halfW]
+  const blocked=((obs.vision_blocking_count||0)+(obs.depth_blocking_count||0))>0;
+  const [cx1,cy1]=toPx(detectDist,halfW),[cx2,cy2]=toPx(0.20,-halfW);
+  rctx.fillStyle=blocked?'rgba(255,77,79,0.16)':'rgba(99,230,190,0.08)';
+  rctx.fillRect(cx1,cy1,cx2-cx1,cy2-cy1);
+  rctx.strokeStyle=blocked?'#ff4d4f':'#477a6e';
+  rctx.setLineDash([5,4]);rctx.strokeRect(cx1,cy1,cx2-cx1,cy2-cy1);rctx.setLineDash([]);
+
+  // ±40 deg diagonal rays
+  const ang=40*Math.PI/180;
+  rctx.strokeStyle='rgba(128,189,255,0.35)';
+  for(const s of [-1,1]){
+    const [ex,ey]=toPx(detectDist*Math.cos(ang),s*detectDist*Math.sin(ang));
+    rctx.beginPath();rctx.moveTo(ox,oy);rctx.lineTo(ex,ey);rctx.stroke();
+  }
+
+  // Depth cells
+  for(const cell of (obs.depth_cells||[])){
+    const [px,py]=toPx(cell.x,cell.y),sz=Math.max(4,0.16*scale);
+    rctx.fillStyle=cell.blocking?'rgba(255,77,79,0.75)':'rgba(255,169,64,0.65)';
+    rctx.fillRect(px-sz/2,py-sz/2,sz,sz);
+  }
+
+  // Vision obstacles
+  for(const o of (last.objects||[])){
+    if(o.obstacle_kind!=='blocking'&&o.obstacle_kind!=='valid')continue;
+    const pr=o.projection||[];
+    if(!Number.isFinite(pr[0])||!Number.isFinite(pr[1]))continue;
+    const [px,py]=toPx(pr[0],pr[1]);
+    rctx.beginPath();rctx.arc(px,py,7,0,Math.PI*2);
+    rctx.fillStyle=o.obstacle_kind==='blocking'?'#ff4d4f':'#ffa940';
+    rctx.fill();
+    rctx.strokeStyle='#fff';rctx.lineWidth=1.5;rctx.stroke();
+  }
+
+  // Ball
+  if(obs.ball&&Number.isFinite(obs.ball[0])&&Number.isFinite(obs.ball[1])){
+    const [bx,by]=toPx(obs.ball[0],obs.ball[1]);
+    rctx.beginPath();rctx.arc(bx,by,5.5,0,Math.PI*2);
+    rctx.fillStyle='#ff9478';rctx.fill();
+    rctx.strokeStyle='#fff';rctx.lineWidth=1;rctx.stroke();
+  }
+
+  // Robot origin triangle
+  rctx.beginPath();rctx.moveTo(ox,oy-9);rctx.lineTo(ox-7,oy+6);rctx.lineTo(ox+7,oy+6);rctx.closePath();
+  rctx.fillStyle='#63e6be';rctx.fill();
+}
+
+function renderStatePanel(){
+  if(!last)return;
+  const st=last.robot_state||{},obs=last.obstacles||{},dec=st.decision||{},mv=st.move,hd=st.head,ps=st.pose;
+  const blocked=((obs.vision_blocking_count||0)+(obs.depth_blocking_count||0))>0;
+  const badge=$('blockBadge');
+  badge.className=`badge ${blocked?'b-block':'b-ok'}`;
+  badge.textContent=blocked?`正前阻挡 (视觉${obs.vision_blocking_count||0} / 深度${obs.depth_blocking_count||0})`:'正前通道畅通';
+  $('stGame').textContent=st.game_state?(st.game_sub_state&&st.game_sub_state!=='NONE'?`${st.game_state}/${st.game_sub_state}`:st.game_state):'—';
+  $('stDecision').textContent=dec.decision?`${dec.label_zh} (${dec.decision})`:'—';
+  $('stAvoid').textContent=sideZh[dec.avoid_side||'none']||dec.avoid_side;
+  $('stMove').textContent=mv?`${fmt(mv.vx)}, ${fmt(mv.vy)}, ${fmt(mv.vyaw)}`:'—';
+  $('stObs').textContent=`视觉 ${obs.vision_valid_count??0}(挡${obs.vision_blocking_count??0}) / 深度 ${obs.depth_valid_count??0}(挡${obs.depth_blocking_count??0})`;
+  const poseStr=ps?`(${fmt(ps.x)}, ${fmt(ps.y)}, ${(ps.theta*180/Math.PI).toFixed(0)}°)`:'—';
+  const headStr=hd?`p=${fmt(hd.pitch)} y=${fmt(hd.yaw)}`:'—';
+  $('stPose').textContent=`${poseStr} | ${headStr}`;
+
+  const tb=$('timeline');tb.replaceChildren();
+  for(const row of (last.timeline||[])){
+    const tr=document.createElement('tr');
+    const c1=document.createElement('td'),c2=document.createElement('td'),c3=document.createElement('td'),c4=document.createElement('td'),c5=document.createElement('td');
+    c1.textContent=row.wall_time;
+    c2.textContent=row.game_state;
+    c3.textContent=`${row.label_zh} / ${sideZh[row.avoid_side||'none']||row.avoid_side}`;
+    c4.textContent=`${fmt(row.vx)}, ${fmt(row.vy)}, ${fmt(row.vyaw)}`;
+    c5.textContent=`视${row.vision_valid}(挡${row.vision_blocking}) 深${row.depth_valid}(挡${row.depth_blocking})`;
+    if((row.vision_blocking||0)+(row.depth_blocking||0)>0)c5.style.color='#ff7875';
+    tr.append(c1,c2,c3,c4,c5);tb.append(tr);
+  }
+}
+
 function draw(){
-  if(!last||!picture)return;
+  renderStatePanel();
+  drawRadar();
+  if(!last)return;
+  const objects=(last.objects||[]).map((o,i)=>({...o,id:i+1})).filter(o=>!$('landmarks').checked||['LCross','TCross','XCross','PenaltyPoint'].includes(o.label));
+  $('count').textContent=objects.length;$('objects').replaceChildren();
+  for(const o of objects){
+    const tr=document.createElement('tr'),a=document.createElement('td'),b=document.createElement('td'),c=document.createElement('td');
+    let color=colors[o.label]||'#f5f7fa';
+    if(o.obstacle_kind==='blocking')color='#ff4d4f';
+    else if(o.obstacle_kind==='ignored')color='#8c9bb0';
+    a.textContent=`#${o.id} ${o.label} ${fmt(o.confidence)}%`;a.style.color=color;
+    const span=document.createElement('span');
+    if(o.obstacle_kind==='blocking'){span.className='badge b-block';span.textContent='正前阻挡';}
+    else if(o.obstacle_kind==='valid'){span.className='badge b-valid';span.textContent='有效障碍';}
+    else if(o.obstacle_kind==='ignored'){span.className='badge b-ign';span.textContent=`已忽略(${o.obstacle_reason||''})`;}
+    else{span.textContent='—';}
+    b.append(span);
+    c.textContent=o.projection.map(fmt).join(', ')||'—';
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='深度估计';details.append(summary,document.createTextNode(o.position.map(fmt).join(', ')||'无'));
+    c.append(details);tr.append(a,b,c);$('objects').append(tr);
+  }
+  if(!picture)return;
   const c=$('canvas'),width=picture.naturalWidth,height=picture.naturalHeight;
   const displayWidth=c.clientWidth||width,scale=displayWidth/width,dpr=window.devicePixelRatio||1;
   c.width=Math.round(displayWidth*dpr);c.height=Math.round(displayWidth*height/width*dpr);
   ctx.setTransform(c.width/width,0,0,c.height/height,0,0);
   ctx.drawImage(picture,0,0,width,height);
-  const objects=last.objects.map((o,i)=>({...o,id:i+1})).filter(o=>!$('landmarks').checked||['LCross','TCross','XCross','PenaltyPoint'].includes(o.label));
-  $('count').textContent=objects.length;$('objects').replaceChildren();
   const placed=[],padding=3/scale,labelHeight=18/scale,gap=2/scale;
   ctx.font=`${12/scale}px sans-serif`;
   for(const o of objects){
-    const color=colors[o.label]||'#f5f7fa';
-    if($('boxes').checked){
-      const[x1,y1,x2,y2]=o.box;
-      ctx.strokeStyle=color;ctx.lineWidth=1/scale;ctx.strokeRect(x1,y1,x2-x1,y2-y1);
-      const label=`#${o.id} ${shortNames[o.label]||o.label}`;
-      const w=ctx.measureText(label).width+padding*2,h=labelHeight;
-      const clampX=x=>Math.max(0,Math.min(x,width-w));
-      const clampY=y=>Math.max(0,Math.min(y,height-h));
-      const candidates=[];
-      for(let step=0;step<20;step++){
-        for(const x of [x1,x2-w]){
-          candidates.push({x:clampX(x),y:clampY(y1-h-gap-step*(h+gap))});
-          candidates.push({x:clampX(x),y:clampY(y2+gap+step*(h+gap))});
-        }
-      }
-      let best=candidates[0],bestOverlap=Infinity;
-      for(const candidate of candidates){
-        const area=placed.reduce((sum,r)=>sum+Math.max(0,Math.min(candidate.x+w+gap,r.x+r.w)-Math.max(candidate.x-gap,r.x))*Math.max(0,Math.min(candidate.y+h+gap,r.y+r.h)-Math.max(candidate.y-gap,r.y)),0);
-        if(area<bestOverlap){best=candidate;bestOverlap=area;if(area===0)break;}
-      }
-      placed.push({...best,w,h});
-      ctx.beginPath();ctx.moveTo((x1+x2)/2,y1);ctx.lineTo(best.x+w/2,best.y+h/2);ctx.stroke();
-      ctx.fillStyle='rgba(11,18,32,0.88)';ctx.fillRect(best.x,best.y,w,h);
-      ctx.fillStyle=color;ctx.fillText(label,best.x+padding,best.y+13/scale);
+    if(!$('boxes').checked)continue;
+    let color=colors[o.label]||'#f5f7fa',lineW=1.2/scale,dashed=false,prefix='';
+    if($('obsHighlight').checked){
+      if(o.obstacle_kind==='blocking'){color='#ff4d4f';lineW=2.6/scale;prefix='[阻挡] ';}
+      else if(o.obstacle_kind==='valid'){color='#ffa940';lineW=2.0/scale;prefix='[障碍] ';}
+      else if(o.obstacle_kind==='ignored'){color='#8c9bb0';lineW=1.0/scale;dashed=true;prefix=`[忽略:${o.obstacle_reason||''}] `;}
     }
-    const tr=document.createElement('tr'),a=document.createElement('td'),b=document.createElement('td');
-    a.textContent=`#${o.id} ${o.label} ${fmt(o.confidence)}%`;a.style.color=color;
-    b.textContent=o.projection.map(fmt).join(', ')||'—';
-    const details=document.createElement('details'),summary=document.createElement('summary');
-    summary.textContent='深度估计';details.append(summary,document.createTextNode(o.position.map(fmt).join(', ')||'无'));
-    b.append(details);tr.append(a,b);$('objects').append(tr);
+    const[x1,y1,x2,y2]=o.box;
+    ctx.strokeStyle=color;ctx.lineWidth=lineW;
+    ctx.setLineDash(dashed?[4/scale,3/scale]:[]);
+    ctx.strokeRect(x1,y1,x2-x1,y2-y1);
+    ctx.setLineDash([]);
+    const dist=(o.projection&&Number.isFinite(o.projection[0])&&Number.isFinite(o.projection[1]))?` ${Math.hypot(o.projection[0],o.projection[1]).toFixed(1)}m`:'';
+    const label=`${prefix}#${o.id} ${shortNames[o.label]||o.label}${o.obstacle_kind?dist:''}`;
+    const w=ctx.measureText(label).width+padding*2,h=labelHeight;
+    const clampX=x=>Math.max(0,Math.min(x,width-w));
+    const clampY=y=>Math.max(0,Math.min(y,height-h));
+    const candidates=[];
+    for(let step=0;step<20;step++){
+      for(const x of [x1,x2-w]){
+        candidates.push({x:clampX(x),y:clampY(y1-h-gap-step*(h+gap))});
+        candidates.push({x:clampX(x),y:clampY(y2+gap+step*(h+gap))});
+      }
+    }
+    let best=candidates[0],bestOverlap=Infinity;
+    for(const candidate of candidates){
+      const area=placed.reduce((sum,r)=>sum+Math.max(0,Math.min(candidate.x+w+gap,r.x+r.w)-Math.max(candidate.x-gap,r.x))*Math.max(0,Math.min(candidate.y+h+gap,r.y+r.h)-Math.max(candidate.y-gap,r.y)),0);
+      if(area<bestOverlap){best=candidate;bestOverlap=area;if(area===0)break;}
+    }
+    placed.push({...best,w,h});
+    ctx.beginPath();ctx.moveTo((x1+x2)/2,y1);ctx.lineTo(best.x+w/2,best.y+h/2);ctx.stroke();
+    ctx.fillStyle=o.obstacle_kind==='blocking'?'rgba(95,12,18,0.9)':'rgba(11,18,32,0.88)';
+    ctx.fillRect(best.x,best.y,w,h);
+    ctx.fillStyle=color;ctx.fillText(label,best.x+padding,best.y+13/scale);
   }
+  drawHud(c,width,height,scale);
 }
+
 window.addEventListener('resize',draw);
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'继续实时画面':'暂停画面';if(paused)$('status').textContent='画面已暂停（非实时）';};
-$('boxes').onchange=draw;$('landmarks').onchange=draw;
+$('boxes').onchange=draw;$('obsHighlight').onchange=draw;$('hudToggle').onchange=draw;$('landmarks').onchange=draw;
 $('save').onclick=()=>{if(!picture)return;const a=document.createElement('a');a.download=`vision-${Date.now()}.png`;a.href=$('canvas').toDataURL('image/png');a.click();};
-async function refresh(){try{if(!paused){const response=await fetch('/api/frame',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!response.ok)throw Error(`HTTP ${response.status}`);const data=await response.json();if(!paused){last=data;$('status').textContent=data.status;$('error').textContent=data.error||'';$('meta').textContent=`相机消息距今 ${data.image_age??'—'} s · 检测消息距今 ${data.detection_age??'—'} s · 匹配时间差 ${data.delta_ms??'—'} ms`;$('topics').textContent=`相机：${data.config.image_topic}\n检测：${data.config.detection_topic}\n最大匹配差：${data.config.max_delta_ms} ms`;if(data.image){const img=new Image();img.src='data:image/jpeg;base64,'+data.image;await img.decode();if(!paused){picture=img;draw();}}}}}catch(e){$('status').textContent='查看器连接中断，画面可能已过期';$('error').textContent=e.message;}finally{setTimeout(refresh,200);}}
+$('exportTimeline').onclick=()=>{if(!last)return;const blob=new Blob([JSON.stringify({robot_state:last.robot_state,obstacles:last.obstacles,timeline:last.timeline},null,2)],{type:'application/json'});const a=document.createElement('a');a.download=`robot-state-${Date.now()}.json`;a.href=URL.createObjectURL(blob);a.click();};
+
+async function refresh(){
+  try{
+    if(!paused){
+      const response=await fetch('/api/frame',{cache:'no-store',signal:AbortSignal.timeout(5000)});
+      if(!response.ok)throw Error(`HTTP ${response.status}`);
+      const data=await response.json();
+      if(!paused){
+        last=data;
+        $('status').textContent=data.status;
+        $('error').textContent=data.error||'';
+        const dAge=data.obstacles?.depth_age??'—';
+        $('meta').textContent=`相机 ${data.image_age??'—'} s · 检测 ${data.detection_age??'—'} s · 匹配差 ${data.delta_ms??'—'} ms · 深度栅格 ${dAge} s`;
+        const c=data.config||{};
+        $('topics').textContent=`相机：${c.image_topic||'—'}\n检测：${c.detection_topic||'—'}\n决策：${c.decision_topic||'—'}\n运控：${c.loco_topic||'—'}\n裁判：${c.game_controller_topic||'—'}\n深度栅格：${c.obstacle_grid_topic||'—'}`;
+        if(data.image){
+          const img=new Image();img.src='data:image/jpeg;base64,'+data.image;
+          await img.decode();
+          if(!paused){picture=img;}
+        }
+        draw();
+      }
+    }
+  }catch(e){
+    $('status').textContent='查看器连接中断，画面可能已过期';
+    $('error').textContent=e.message;
+  }finally{
+    setTimeout(refresh,200);
+  }
+}
 refresh();
 </script></html>

@@ -1,0 +1,79 @@
+<!-- Obstacle avoidance only test main tree (no ball needed; steps 1, 2A, 2B) -->
+
+<root BTCPP_format="4">
+    <include path="./subtrees/subtree_obstacle_avoid_only_play.xml" />
+    <BehaviorTree ID="MainTree">
+        <Sequence name="root">
+            <RunOnce><Script code="control_state=3" /></RunOnce>
+            <Script code="odom_calibrated=true" />
+            <ReactiveSequence _while="control_state==1 || assist_kick || go_manual || assist_chase">
+                <SimpleChase _while="assist_chase" vx_limit="1.5" vy_limit="0.1" stop_dist="0.0" stop_angle="0.3" />
+                <Sequence _while="assist_kick">
+                    <Kick speed_limit="0.9" min_msec_kick="1000" />
+                </Sequence>
+            </ReactiveSequence>
+
+            <ReactiveSequence _while="control_state==2" name="pause and hold head level without localization">
+                <MoveHead pitch="0.20" yaw="0.0" />
+                <SetVelocity />
+            </ReactiveSequence>
+
+            <ReactiveSequence _while="control_state==3 &amp;&amp; (!go_manual)" name="control strategy switch: 3 is LT+B, 2 is LT+A, 1 is LT+X">
+                <CheckAndStandUp />
+                <ReactiveSequence _while="gc_is_under_penalty" name="currently under penalty or substitute state">
+                    <MoveHead pitch="0.20" yaw="0.0" />
+                    <SetVelocity />
+                </ReactiveSequence>
+
+                <ReactiveSequence _while="!gc_is_under_penalty" name="no penalty, normal play">
+                    <ReactiveSequence _while="gc_game_sub_state_type=='TIMEOUT'" name="game paused">
+                        <MoveHead pitch="0.20" yaw="0.0" />
+                        <SetVelocity />
+                    </ReactiveSequence>
+
+                    <ReactiveSequence _while="gc_game_sub_state_type=='NONE'" name="normal play">
+                        <ReactiveSequence _while="gc_game_state=='INITIAL'" name="initial standby">
+                            <MoveHead pitch="0.20" yaw="0.0" />
+                            <SetVelocity />
+                        </ReactiveSequence>
+
+                        <ReactiveSequence _while="gc_game_state=='READY'" name="ready standby without field localization">
+                            <MoveHead pitch="0.20" yaw="0.0" />
+                            <SetVelocity />
+                        </ReactiveSequence>
+
+                        <ReactiveSequence _while="gc_game_state=='SET'" name="calibrate initial heading and wait for play">
+                            <MoveHead pitch="0.20" yaw="0.0" />
+                            <SubTree ID="ObstacleAvoidCalibrate" _autoremap="true" />
+                            <SetVelocity />
+                        </ReactiveSequence>
+
+                        <ReactiveSequence _while="gc_game_state=='PLAY'" name="obstacle avoidance only play">
+                            <SubTree ID="StrikerPlay" _autoremap="true" _while="player_role == 'striker'" />
+                            <SetVelocity _while="player_role != 'striker'" />
+                        </ReactiveSequence>
+
+                        <ReactiveSequence _while="gc_game_state=='END'" name="game end">
+                            <SetVelocity />
+                        </ReactiveSequence>
+                    </ReactiveSequence>
+
+                    <ReactiveSequence _while="gc_game_sub_state_type=='FREE_KICK' &amp;&amp; gc_game_state=='PLAY'" name="free kick standby without localization">
+                        <ReactiveSequence _while="gc_game_sub_state=='STOP'">
+                            <MoveHead pitch="0.20" yaw="0.0" />
+                            <SetVelocity />
+                        </ReactiveSequence>
+                        <ReactiveSequence _while="gc_game_sub_state=='GET_READY'">
+                            <MoveHead pitch="0.20" yaw="0.0" />
+                            <SetVelocity />
+                        </ReactiveSequence>
+                        <ReactiveSequence _while="gc_game_sub_state=='SET'">
+                            <MoveHead pitch="0.20" yaw="0.0" />
+                            <SetVelocity />
+                        </ReactiveSequence>
+                    </ReactiveSequence>
+                </ReactiveSequence>
+            </ReactiveSequence>
+        </Sequence>
+    </BehaviorTree>
+</root>

@@ -1,0 +1,24 @@
+<!-- Striker play subtree for RL visual kick test (no localization) -->
+
+<root BTCPP_format="4">
+    <BehaviorTree ID="StrikerPlay">
+        <ReactiveSequence>
+            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+
+            <Sequence>
+                <RobotFindBall _while="!ball_location_known" vyaw_limit="0.3" />
+                <SimpleChase name="ChaseBall"
+                             _while="ball_location_known &amp;&amp; ball_range >= 0.9"
+                             vx_limit="0.5" vy_limit="0.2" stop_dist="0.35" />
+                <!-- Slow down before RL visual kick and steer instead of sidestepping. -->
+                <SimpleChase name="ApproachBallSlowly"
+                             _while="ball_location_known &amp;&amp; ball_range >= 0.45 &amp;&amp; ball_range &lt; 0.9"
+                             vx_limit="0.3" vy_limit="0.0" stop_dist="0.35" />
+                <!-- Enter RL visual kick below 0.45 m and keep active until ball reaches 1.0 m or is lost. -->
+                <RLVisionKick _skipIf="!ball_location_known || ball_range >= 0.45"
+                              _while="ball_location_known &amp;&amp; ball_range &lt; 1.0"
+                              min_msec_kick="1500" />
+            </Sequence>
+        </ReactiveSequence>
+    </BehaviorTree>
+</root>

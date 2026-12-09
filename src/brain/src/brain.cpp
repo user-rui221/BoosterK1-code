@@ -658,6 +658,7 @@ void Brain::updateMemory()
 {
     updateBallMemory();
     updateRobotMemory();
+    updatePersonMemory();
     updateObstacleMemory();
     updateKickoffMemory();
 }
@@ -724,6 +725,21 @@ void Brain::updateRobotMemory() {
     }
 
     data->setRobots(newRobots);
+}
+
+void Brain::updatePersonMemory() {
+    auto persons = data->getPersons();
+    vector<GameObject> newPersons = {};
+
+    for (int i = 0; i < persons.size(); i++) {
+        auto p = persons[i];
+        if (msecsSince(p.timePoint) > 1000) continue;
+
+        updateRelativePos(p);
+        newPersons.push_back(p);
+    }
+
+    data->setPersons(newPersons);
 }
 
 void Brain::updateKickoffMemory() {
@@ -1014,6 +1030,13 @@ void Brain::calibrateOdom(double x, double y, double theta)
         updateFieldPos(robots[i]);
     }
     data->setRobots(robots);
+
+    // persons
+    auto persons = data->getPersons();
+    for (int i = 0; i < persons.size(); i++) {
+        updateFieldPos(persons[i]);
+    }
+    data->setPersons(persons);
 
     // goalposts
     auto goalposts = data->getGoalposts();
@@ -1338,6 +1361,7 @@ void Brain::detectionsCallback(const vision_interface::msg::Detections &msg)
     detectProcessGoalposts(goalposts);
     detectProcessMarkings(markings);
     detectProcessRobots(robots);
+    detectProcessPersons(persons);
 
     // Handle and record vision information
     detectProcessVisionBox(msg);
@@ -1901,6 +1925,18 @@ void Brain::detectProcessRobots(const vector<GameObject> &robotObjs) {
     data->setRobots(robots);
 }
 
+void Brain::detectProcessPersons(const vector<GameObject> &personObjs) {
+    vector<GameObject> persons = {};
+    for (int i = 0; i < personObjs.size(); i++) {
+        auto person = personObjs[i];
+        if (person.confidence < 20) continue;
+
+        persons.push_back(person);
+    }
+
+    data->setPersons(persons);
+}
+
 
 void Brain::detectProcessVisionBox(const vision_interface::msg::Detections &msg) {    
     auto timePoint = timePointFromHeader(msg.header);
@@ -2285,7 +2321,7 @@ double Brain::distToObstacle(double angle) {
     }
     return minDist;
 }
-
+//计算左右两侧最近的安全无障碍方向
 vector<double> Brain::findSafeDirections(double startAngle, double safeDist, double step) {
     double safeAngleLeft = startAngle;
     double safeAngleRight = startAngle;

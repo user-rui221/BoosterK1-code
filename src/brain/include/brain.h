@@ -248,6 +248,7 @@ private:
     void updateBallMemory();
 
     void updateRobotMemory();
+    void updatePersonMemory();
 
     void updateObstacleMemory();
 
@@ -281,6 +282,7 @@ private:
     void detectProcessMarkings(const vector<GameObject> &markingObjs);
 
     void detectProcessRobots(const vector<GameObject> &robotObjs);
+    void detectProcessPersons(const vector<GameObject> &personObjs);
 
     void detectProcessGoalposts(const vector<GameObject> &goalpostObjs);
 

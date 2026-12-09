@@ -1,0 +1,96 @@
+<!-- Subtree for step-by-step obstacle avoidance testing without a ball (Steps 1, 2A, 2B) -->
+
+<root BTCPP_format="4">
+    <!--
+      无球分步避障测试接口（无需重编 C++，直接改下面标签即可）：
+      1. avoid_test_mode（在 ObstacleAvoidModeInterface 中修改）：
+         - 1：第 1 步，纯静态检测（默认安全模式）。机器人原地不动，抬头固定平视微俯，
+              通过 `ros2 topic echo /booster_soccer/player_decision` 查看选边：
+              无人 -> dribble-find-none；真人偏右 -> dribble-find-left；真人偏左 -> dribble-find-right。
+         - 2：第 2A 步，原地遇人横移。无人时原地不动；检测到正面阻挡时按 avoid_side 向左/右纯横移（±0.30 m/s）。
+         - 3：第 2B 步，纯单轴三段式绕人（当前默认）：无人时纯直走（0.30 m/s）；遇人时原地转弯至 ±40° -> 纯直走推进 -> 原地转弯回正到 0°（绝不同时下发 vx + vy）。
+      2. obstacle_source（在 ObstacleAvoidSensorInterface / ObstacleAvoidSensorInterfaceMode3 中修改）：
+         - "vision"：仅用 RGB 视觉（Person / Opponent）
+         - "depth"：仅用深度图栅格
+         - "both"：同时启用视觉与深度图（默认）
+    -->
+    <BehaviorTree ID="ObstacleAvoidCalibrate">
+        <CalibrateOdom x="0.0" y="0.0" theta="0.0" />
+    </BehaviorTree>
+
+    <BehaviorTree ID="StrikerPlay">
+        <ReactiveSequence>
+            <RunOnce>
+                <SubTree ID="ObstacleAvoidCalibrate" _autoremap="true" />
+            </RunOnce>
+            <Script name="ObstacleAvoidModeInterface" code="avoid_test_mode := 3" />
+            <MoveHead pitch="0.20" yaw="0.0" />
+            <DribbleAvoidDecide name="ObstacleAvoidSensorInterface"
+                                _while="avoid_test_mode != 3"
+                                obstacle_source="both"
+                                include_person="true"
+                                vision_min_confidence="35.0"
+                                depth_min_points="5.0"
+                                ball_exclude_radius="0.25"
+                                base_dir_deg="0.0"
+                                detect_dist="2.0"
+                                corridor_half_width="0.55"
+                                avoid_angle_deg="40.0"
+                                avoid_hold_msec="2500.0"
+                                preferred_side="left"
+                                publish_decision="true"
+                                decision_in="{decision}"
+                                decision_out="{decision}"
+                                avoid_active="{avoid_active}"
+                                avoid_side="{avoid_side}"
+                                frontal_blocked="{frontal_blocked}" />
+
+            <DribbleAvoidDecide name="ObstacleAvoidSensorInterfaceMode3"
+                                _while="avoid_test_mode == 3"
+                                obstacle_source="both"
+                                include_person="true"
+                                vision_min_confidence="35.0"
+                                depth_min_points="5.0"
+                                ball_exclude_radius="0.25"
+                                base_dir_deg="0.0"
+                                detect_dist="2.0"
+                                corridor_half_width="0.55"
+                                avoid_angle_deg="40.0"
+                                avoid_hold_msec="2500.0"
+                                preferred_side="left"
+                                publish_decision="false"
+                                decision_in="{decision}"
+                                decision_out="{decision}"
+                                avoid_active="{avoid_active}"
+                                avoid_side="{avoid_side}"
+                                frontal_blocked="{frontal_blocked}" />
+
+            <!-- Mode 1: static detection only -->
+            <SetVelocity name="Mode1StaticHold" _while="avoid_test_mode == 1" x="0.0" y="0.0" theta="0.0" />
+
+            <!-- Mode 2: stand still when clear, sidestep when obstacle blocks -->
+            <SetVelocity name="Mode2ClearHold" _while="avoid_test_mode == 2 &amp;&amp; !avoid_active" x="0.0" y="0.0" theta="0.0" />
+            <SetVelocity name="Mode2SidestepLeft" _while="avoid_test_mode == 2 &amp;&amp; avoid_active &amp;&amp; avoid_side == 'left'" x="0.0" y="0.30" theta="0.0" />
+            <SetVelocity name="Mode2SidestepRight" _while="avoid_test_mode == 2 &amp;&amp; avoid_active &amp;&amp; avoid_side == 'right'" x="0.0" y="-0.30" theta="0.0" />
+
+            <!-- Mode 3: single-axis turn-walk-turn avoidance (never sends vx + vy together) -->
+            <TurnWalkAvoid name="Mode3TurnWalkAvoid"
+                           _while="avoid_test_mode == 3"
+                           frontal_blocked="{frontal_blocked}"
+                           avoid_side="{avoid_side}"
+                           publish_decision="true"
+                           base_dir_deg="0.0"
+                           avoid_angle_deg="40.0"
+                           forward_vx="0.30"
+                           avoid_vx="0.30"
+                           turn_vtheta_limit="0.50"
+                           turn_kp="1.5"
+                           heading_tol_deg="8.0"
+                           heading_realign_deg="14.0"
+                           avoid_walk_dist="1.1"
+                           avoid_walk_msec="3500.0"
+                           turn_timeout_msec="4000.0"
+                           retrigger_cooldown_msec="500.0" />
+        </ReactiveSequence>
+    </BehaviorTree>
+</root>

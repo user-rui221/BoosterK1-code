@@ -70,6 +70,15 @@ public:
         _robots = newVec;
     }
 
+    inline vector<GameObject> getPersons() const {
+        std::lock_guard<std::mutex> lock(_personsMutex);
+        return _persons;
+    }
+    inline void setPersons(const vector<GameObject>& newVec) {
+        std::lock_guard<std::mutex> lock(_personsMutex);
+        _persons = newVec;
+    }
+
 
     inline vector<GameObject> getGoalposts() const {
         std::lock_guard<std::mutex> lock(_goalpostsMutex);
@@ -177,6 +186,9 @@ public:
 private:
     vector<GameObject> _robots = {}; 
     mutable std::mutex _robotsMutex;
+
+    vector<GameObject> _persons = {};
+    mutable std::mutex _personsMutex;
 
     vector<GameObject> _goalposts = {}; 
     mutable std::mutex _goalpostsMutex;

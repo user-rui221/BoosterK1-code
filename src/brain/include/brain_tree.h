@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "types.h"
+#include "dribble_avoid_logic.h"
 
 class Brain;
 
@@ -730,4 +731,113 @@ public:
 
 private:
     Brain *brain;
+};
+
+class DribbleAvoidDecide : public SyncActionNode
+{
+public:
+    DribbleAvoidDecide(const string &name, const NodeConfig &config, Brain *_brain)
+        : SyncActionNode(name, config), brain(_brain) {}
+
+    static PortsList providedPorts()
+    {
+        return {
+            InputPort<string>("obstacle_source", "both", "vision | depth | both"),
+            InputPort<bool>("include_person", true, "Include vision Person detections as obstacles"),
+            InputPort<double>("vision_min_confidence", 35.0, "Minimum vision detection confidence [0-100]"),
+            InputPort<double>("depth_min_points", 5.0, "Minimum depth cell occupancy points"),
+            InputPort<double>("ball_exclude_radius", 0.25, "Radius around the ball excluded from depth obstacles (m)"),
+            InputPort<double>("base_dir_deg", 0.0, "Target forward dribble direction in field frame (deg)"),
+            InputPort<double>("detect_dist", 2.0, "Frontal obstacle detection distance (m)"),
+            InputPort<double>("corridor_half_width", 0.55, "Half-width of frontal blocking corridor (m)"),
+            InputPort<double>("avoid_angle_deg", 40.0, "Diagonal push offset angle when avoiding (deg)"),
+            InputPort<double>("avoid_hold_msec", 2500.0, "Hysteresis hold duration for avoidance latch (ms)"),
+            InputPort<string>("preferred_side", "left", "Fallback avoidance side: left | right"),
+            InputPort<double>("chase_threshold", 0.85, "Distance threshold to enter chase (m)"),
+            InputPort<double>("align_tolerance_deg", 15.0, "Alignment tolerance to start dribbling/pushing (deg)"),
+            InputPort<double>("push_max_range", 0.80, "Maximum ball range to execute dribble/push_avoid (m)"),
+            InputPort<double>("backup_range", 0.28, "Minimum ball range below which robot backs up if misaligned (m)"),
+            InputPort<bool>("publish_decision", true, "Publish player_decision topic from this node"),
+            InputPort<bool>("return_heading_after_push", false, "Transition to turn_back after diagonal push"),
+            InputPort<double>("return_heading_tol_deg", 10.0, "Heading tolerance when returning to base_dir_deg (deg)"),
+            InputPort<double>("return_heading_timeout_msec", 3500.0, "Timeout for turn_back phase (ms)"),
+            InputPort<double>("push_max_msec", 1500.0, "Maximum diagonal push duration before returning heading (ms)"),
+            InputPort<string>("decision_in", "", "Previous decision"),
+            OutputPort<string>("decision_out"),
+            OutputPort<bool>("avoid_active"),
+            OutputPort<string>("avoid_side"),
+            OutputPort<bool>("frontal_blocked"),
+        };
+    }
+
+    NodeStatus tick() override;
+
+private:
+    Brain *brain;
+    dribble_avoid::State _state;
+};
+
+class TurnWalkAvoid : public SyncActionNode
+{
+public:
+    TurnWalkAvoid(const string &name, const NodeConfig &config, Brain *_brain)
+        : SyncActionNode(name, config), brain(_brain) {}
+
+    static PortsList providedPorts()
+    {
+        return {
+            InputPort<bool>("frontal_blocked", false, "Whether frontal corridor is blocked"),
+            InputPort<string>("avoid_side", "none", "Avoidance side: left | right | none"),
+            InputPort<bool>("publish_decision", true, "Publish player_decision topic from this node"),
+            InputPort<double>("base_dir_deg", 0.0, "Target forward direction in field frame (deg)"),
+            InputPort<double>("avoid_angle_deg", 40.0, "Turn angle offset when avoiding obstacle (deg)"),
+            InputPort<double>("forward_vx", 0.30, "Forward walk speed when path is clear (m/s)"),
+            InputPort<double>("avoid_vx", 0.30, "Forward walk speed during diagonal avoidance leg (m/s)"),
+            InputPort<double>("turn_vtheta_limit", 0.50, "Maximum angular speed during in-place turn (rad/s)"),
+            InputPort<double>("turn_kp", 1.5, "Proportional gain for heading error"),
+            InputPort<double>("heading_tol_deg", 8.0, "Heading alignment tolerance (deg)"),
+            InputPort<double>("heading_realign_deg", 14.0, "Heading drift threshold to trigger realign (deg)"),
+            InputPort<double>("avoid_walk_dist", 1.1, "Distance to walk straight along avoid heading (m)"),
+            InputPort<double>("avoid_walk_msec", 3500.0, "Maximum duration of avoid walk leg (ms)"),
+            InputPort<double>("turn_timeout_msec", 4000.0, "Timeout for in-place turns (ms)"),
+            InputPort<double>("retrigger_cooldown_msec", 500.0, "Cooldown after returning before re-triggering (ms)"),
+        };
+    }
+
+    NodeStatus tick() override;
+
+private:
+    Brain *brain;
+    dribble_avoid::TurnWalkAvoidState _state;
+};
+
+class SingleAxisBallMove : public SyncActionNode
+{
+public:
+    SingleAxisBallMove(const string &name, const NodeConfig &config, Brain *_brain)
+        : SyncActionNode(name, config), brain(_brain) {}
+
+    static PortsList providedPorts()
+    {
+        return {
+            InputPort<string>("mode", "dribble", "chase | adjust | dribble | push_avoid | turn_back"),
+            InputPort<string>("orbit_mode", "sidestep", "sidestep | turn_walk"),
+            InputPort<double>("vx_limit", 0.45, "Forward/backward single-axis speed limit (m/s)"),
+            InputPort<double>("vy_limit", 0.30, "Lateral single-axis speed limit (m/s)"),
+            InputPort<double>("vtheta_limit", 0.55, "Angular single-axis speed limit (rad/s)"),
+            InputPort<double>("turn_kp", 1.5, "Proportional gain for angular error"),
+            InputPort<double>("chase_dist", 0.40, "Target distance behind ball when chasing (m)"),
+            InputPort<double>("chase_safe_dist", 0.55, "Safe tangent radius when circling behind ball (m)"),
+            InputPort<double>("orbit_range", 0.45, "Desired ball range during adjust (m)"),
+            InputPort<double>("orbit_pos_tol", 0.15, "Orbit point arrival tolerance in turn_walk mode (m)"),
+            InputPort<double>("base_dir_deg", 0.0, "Target base direction in field frame for turn_back (deg)"),
+            InputPort<double>("heading_tol_deg", 8.0, "Heading tolerance for turn_back and turn_walk (deg)"),
+        };
+    }
+
+    NodeStatus tick() override;
+
+private:
+    Brain *brain;
+    dribble_avoid::SingleAxisBallState _state;
 };

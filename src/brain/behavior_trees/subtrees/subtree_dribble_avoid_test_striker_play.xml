@@ -1,0 +1,124 @@
+<!-- Striker play subtree for Scheme A dribble + frontal obstacle diagonal push + resume dribble (no visual localization) -->
+
+<root BTCPP_format="4">
+    <!--
+      带球与正面避障测试接口：修改下方 DribbleAvoidInterface 节点属性即可切换检测通道与控制参数，无需重编 C++。
+      - obstacle_source: "vision" | "depth" | "both"
+          * "vision": 仅使用 RGB 视觉检测（Opponent / Person，无需改动 config.yaml 的 treat_person_as_robot）
+          * "depth":  仅使用深度图占据栅格（内部使用 depth_min_points 阈值，不受 config.yaml 中 occupancy_threshold=2000 限制）
+          * "both":   同时使用视觉与深度图障碍物（默认）
+      - include_person: "true" | "false"，在 vision/both 模式下是否把 Person 类别当作障碍物（真人测试默认 true）
+      - vision_min_confidence: 视觉障碍物最低置信度 [0-100]（默认 35.0）
+      - depth_min_points: 深度栅格最小占据点数（默认 5.0）
+      - ball_exclude_radius: 深度障碍物过滤球周边点云半径（米，默认 0.25）
+      - base_dir_deg: 期望前进带球基准方向（度，0.0 表示以 SET 标定时的机器人正前方为基准方向）
+      - detect_dist: 正面通道检测距离（米，默认 2.0）
+      - corridor_half_width: 正面阻挡走廊半宽（米，默认 0.55）
+      - avoid_angle_deg: 遇正面抢球时斜推角度（度，默认 40.0）
+      - avoid_hold_msec: 斜推状态保持时间（毫秒，默认 2500.0，防止 Adjust 绕球时因视野丢失反复切换）
+      - preferred_side: "left" | "right"，左右空当相近时的默认斜推方向
+      - chase_threshold: 触发 Chase 追球距离阈值（米，默认 0.85）
+      - align_tolerance_deg: 认为已对准带球/斜推方向的角度容差（度，默认 15.0）
+      - push_max_range: 允许执行 ForwardDribble / DiagonalPush 推球的最大球距（米，默认 0.80）
+      - backup_range: 避障绕球时若球距过近且未对准，触发短暂后退调整的距离（米，默认 0.28）
+
+      K1 实机使用 depth / both 模式时的配置提示：
+      - 确保 config_local.yaml 中的 vision.depth_image_topic / vision.depth_camera_info_topic 指向实机深度话题；
+      - 若低头近距离仅拍到小腿下半段，可在 config_local.yaml 中将 obstacle_avoidance.obstacle_min_height 从 0.45 适当下调（如 0.25~0.30）。
+    -->
+    <BehaviorTree ID="DribbleAvoidCalibrate">
+        <CalibrateOdom x="0.0" y="0.0" theta="0.0" />
+    </BehaviorTree>
+
+    <BehaviorTree ID="StrikerPlay">
+        <ReactiveSequence>
+            <!-- Fallback: if entering PLAY directly without SET, calibrate once on the first tick. -->
+            <RunOnce>
+                <SubTree ID="DribbleAvoidCalibrate" _autoremap="true" />
+            </RunOnce>
+            <SubTree ID="CamFindAndTrackBall" _autoremap="true" />
+
+            <Sequence>
+                <ReactiveSequence>
+                    <DribbleAvoidDecide name="DribbleAvoidInterface"
+                                        obstacle_source="both"
+                                        include_person="true"
+                                        vision_min_confidence="35.0"
+                                        depth_min_points="5.0"
+                                        ball_exclude_radius="0.25"
+                                        base_dir_deg="0.0"
+                                        detect_dist="2.0"
+                                        corridor_half_width="0.55"
+                                        avoid_angle_deg="40.0"
+                                        avoid_hold_msec="2500.0"
+                                        preferred_side="left"
+                                        chase_threshold="0.85"
+                                        align_tolerance_deg="15.0"
+                                        push_max_range="0.80"
+                                        backup_range="0.28"
+                                        return_heading_after_push="true"
+                                        return_heading_tol_deg="10.0"
+                                        return_heading_timeout_msec="3500.0"
+                                        push_max_msec="1500.0"
+                                        decision_in="{decision}"
+                                        decision_out="{decision}"
+                                        avoid_active="{avoid_active}"
+                                        avoid_side="{avoid_side}"
+                                        frontal_blocked="{frontal_blocked}" />
+                    <RobotFindBall _while="decision == 'find'" vyaw_limit="0.3" />
+                </ReactiveSequence>
+
+                <SetVelocity name="SidestepLeft" _while="decision == 'sidestep_left'" x="0.0" y="0.25" theta="0.0" />
+                <SetVelocity name="SidestepRight" _while="decision == 'sidestep_right'" x="0.0" y="-0.25" theta="0.0" />
+                <SetVelocity name="BackupToAdjust" _while="decision == 'backup'" x="-0.15" y="0.0" theta="0.0" />
+
+                <SingleAxisBallMove name="ChaseBallSingleAxis"
+                                    _while="decision == 'chase'"
+                                    mode="chase"
+                                    vx_limit="0.45"
+                                    vy_limit="0.30"
+                                    vtheta_limit="0.55"
+                                    turn_kp="1.5"
+                                    chase_dist="0.40"
+                                    chase_safe_dist="0.55" />
+
+                <SingleAxisBallMove name="AdjustAroundBall"
+                                    _while="decision == 'adjust'"
+                                    mode="adjust"
+                                    orbit_mode="sidestep"
+                                    vx_limit="0.25"
+                                    vy_limit="0.30"
+                                    vtheta_limit="0.55"
+                                    turn_kp="1.5"
+                                    orbit_range="0.45"
+                                    orbit_pos_tol="0.15"
+                                    base_dir_deg="0.0"
+                                    heading_tol_deg="8.0" />
+
+                <SingleAxisBallMove name="ForwardDribble"
+                                    _while="decision == 'dribble'"
+                                    mode="dribble"
+                                    vx_limit="0.40"
+                                    vy_limit="0.30"
+                                    vtheta_limit="0.55"
+                                    turn_kp="1.5" />
+
+                <SingleAxisBallMove name="DiagonalPush"
+                                    _while="decision == 'push_avoid'"
+                                    mode="push_avoid"
+                                    vx_limit="0.45"
+                                    vy_limit="0.30"
+                                    vtheta_limit="0.55"
+                                    turn_kp="1.5" />
+
+                <SingleAxisBallMove name="ReturnHeadingAfterPush"
+                                    _while="decision == 'turn_back'"
+                                    mode="turn_back"
+                                    vtheta_limit="0.50"
+                                    turn_kp="1.5"
+                                    base_dir_deg="0.0"
+                                    heading_tol_deg="8.0" />
+            </Sequence>
+        </ReactiveSequence>
+    </BehaviorTree>
+</root>

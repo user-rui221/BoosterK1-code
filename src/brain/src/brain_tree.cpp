@@ -54,12 +54,15 @@ void BrainTree::init()
     REGISTER_BUILDER(CheckAndStandUp)
     REGISTER_BUILDER(RLVisionKick)
     REGISTER_BUILDER(Assist)
+    REGISTER_BUILDER(DribbleAvoidDecide)
+    REGISTER_BUILDER(TurnWalkAvoid)
+    REGISTER_BUILDER(SingleAxisBallMove)
 
     // Register Locator related nodes
     brain->registerLocatorNodes(factory);
 
     // Action Nodes for debug
-    REGISTER_BUILDER(CalibrateOdom)
+    REGISTER_BUILDER(CalibrateOdom) //手动标定的节点
     REGISTER_BUILDER(PrintMsg)
 
     factory.registerBehaviorTreeFromFile(brain->config->get_tree_file_path());
@@ -78,6 +81,9 @@ void BrainTree::initEntry()
     setEntry<bool>("track_ball", true);
     setEntry<bool>("odom_calibrated", false);
     setEntry<string>("decision", "");
+    setEntry<bool>("avoid_active", false);
+    setEntry<string>("avoid_side", "none");
+    setEntry<bool>("frontal_blocked", false);
     setEntry<string>("defend_decision", "chase");
     setEntry<double>("ball_range", 0);
 
@@ -1066,12 +1072,12 @@ rclcpp::Time RLVisionKick::_lastExitTime = rclcpp::Time(0, 0, RCL_ROS_TIME);
 NodeStatus RLVisionKick::onStart()
 {
     _startTime = brain->get_clock()->now();
-    _isDecelerating = false;
-    _visionKickStarted = false;
-    _pendingRobocupWalk = false;
+    _isDecelerating = false;//阶段1：入场减速
+    _visionKickStarted = false;//阶段2：视觉踢球
+    _pendingRobocupWalk = false;//阶段3：退出减速
     
     // Start deceleration
-    startDecelerate(500.0);
+    startDecelerate(500.0);//500ms非阻塞减速（发送setVelocity(0, 0, 0)）
     stepDecelerate();
     
     return NodeStatus::RUNNING;
@@ -1511,3 +1517,211 @@ void BrainTree::resetRound() {
 }
 
 void TurnOnSpot::onHalted() { brain->client->setVelocity(0, 0, 0); }
+
+NodeStatus DribbleAvoidDecide::tick()
+{
+    dribble_avoid::Config cfg;
+    bool includePerson = true;
+    double baseDirDeg = 0.0;
+    double avoidAngleDeg = 40.0;
+    double alignTolDeg = 15.0;
+    string preferredSideStr = "left";
+    bool publishDecision = true;
+    double returnHeadingTolDeg = 10.0;
+
+    getInput("obstacle_source", cfg.obstacle_source);
+    getInput("include_person", includePerson);
+    getInput("vision_min_confidence", cfg.vision_min_confidence);
+    getInput("depth_min_points", cfg.depth_min_points);
+    getInput("ball_exclude_radius", cfg.ball_exclude_radius);
+    getInput("base_dir_deg", baseDirDeg);
+    getInput("detect_dist", cfg.detect_dist);
+    getInput("corridor_half_width", cfg.corridor_half_width);
+    getInput("avoid_angle_deg", avoidAngleDeg);
+    getInput("avoid_hold_msec", cfg.avoid_hold_msec);
+    getInput("preferred_side", preferredSideStr);
+    getInput("chase_threshold", cfg.chase_threshold);
+    getInput("align_tolerance_deg", alignTolDeg);
+    getInput("push_max_range", cfg.push_max_range);
+    getInput("backup_range", cfg.backup_range);
+    getInput("publish_decision", publishDecision);
+    getInput("return_heading_after_push", cfg.enable_return_heading);
+    getInput("return_heading_tol_deg", returnHeadingTolDeg);
+    getInput("return_heading_timeout_msec", cfg.return_heading_timeout_msec);
+    getInput("push_max_msec", cfg.push_max_msec);
+
+    cfg.base_dir_rad = deg2rad(baseDirDeg);
+    cfg.avoid_angle_rad = std::fabs(deg2rad(avoidAngleDeg));
+    cfg.align_tolerance_rad = std::fabs(deg2rad(alignTolDeg));
+    cfg.return_heading_tol_rad = std::fabs(deg2rad(returnHeadingTolDeg));
+    cfg.preferred_side = (preferredSideStr == "right") ? -1 : 1;
+
+    dribble_avoid::Input in;
+    in.ball_known = brain->tree->getEntry<bool>("ball_location_known");
+    in.ball_detected = brain->data->ballDetected;
+    in.ball_range = brain->data->ball.range;
+    in.ball_yaw_robot = brain->data->ball.yawToRobot;
+    in.ball_robot = {brain->data->ball.posToRobot.x, brain->data->ball.posToRobot.y};
+    in.ball_field = {brain->data->ball.posToField.x, brain->data->ball.posToField.y};
+    in.robot_field = {brain->data->robotPoseToField.x, brain->data->robotPoseToField.y};
+    in.robot_theta_field = brain->data->robotPoseToField.theta;
+    in.robot_ball_angle_field = brain->data->robotBallAngleToField;
+    getInput("decision_in", in.last_decision);
+    in.now_msec = brain->get_clock()->now().seconds() * 1000.0;
+
+    auto robots = brain->data->getRobots();
+    for (const auto &r : robots)
+    {
+        in.vision_obstacles.push_back({{r.posToRobot.x, r.posToRobot.y}, r.confidence});
+    }
+    if (includePerson)
+    {
+        auto persons = brain->data->getPersons();
+        for (const auto &p : persons)
+        {
+            // Avoid duplicating Person detections already mirrored into robots when treat_person_as_robot=true.
+            bool duplicate = false;
+            for (const auto &existing : in.vision_obstacles)
+            {
+                if (std::hypot(p.posToRobot.x - existing.pos_robot.x, p.posToRobot.y - existing.pos_robot.y) < 0.05)
+                {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate)
+            {
+                in.vision_obstacles.push_back({{p.posToRobot.x, p.posToRobot.y}, p.confidence});
+            }
+        }
+    }
+
+    auto depthObs = brain->data->getObstacles();
+    for (const auto &obs : depthObs)
+    {
+        in.depth_obstacles.push_back({{obs.posToRobot.x, obs.posToRobot.y}, obs.confidence});
+    }
+
+    auto out = dribble_avoid::evaluate(cfg, in, _state);
+
+    brain->data->kickDir = out.kick_dir_field;
+    brain->data->kickType = out.avoid_active ? "cross" : "shoot";
+
+    setOutput("decision_out", out.decision);
+    setOutput("avoid_active", out.avoid_active);
+    setOutput("avoid_side", out.avoid_side);
+    setOutput("frontal_blocked", out.frontal_blocked);
+
+    brain->log->debug("dribble_avoid", format(
+        "src=%s obs=%d blocked=%d avoid=%d(%s) kickDir=%.2f decision=%s ball=(%.2f, %.2f)",
+        cfg.obstacle_source.c_str(), out.active_obstacle_count,
+        static_cast<int>(out.frontal_blocked), static_cast<int>(out.avoid_active),
+        out.avoid_side.c_str(), out.kick_dir_field, out.decision.c_str(),
+        in.ball_range, in.ball_yaw_robot));
+
+    if (publishDecision && brain->visualizer)
+    {
+        brain->visualizer->publishPlayerDecision(
+            format("dribble-%s-%s", out.decision.c_str(), out.avoid_side.c_str()));
+    }
+
+    return NodeStatus::SUCCESS;
+}
+
+NodeStatus TurnWalkAvoid::tick()
+{
+    dribble_avoid::TurnWalkAvoidConfig cfg;
+    double baseDirDeg = 0.0;
+    double avoidAngleDeg = 40.0;
+    double headingTolDeg = 8.0;
+    double headingRealignDeg = 14.0;
+    bool publishDecision = true;
+    string avoidSideStr = "none";
+
+    getInput("publish_decision", publishDecision);
+    getInput("base_dir_deg", baseDirDeg);
+    getInput("avoid_angle_deg", avoidAngleDeg);
+    getInput("forward_vx", cfg.forward_vx);
+    getInput("avoid_vx", cfg.avoid_vx);
+    getInput("turn_vtheta_limit", cfg.turn_vtheta_limit);
+    getInput("turn_kp", cfg.turn_kp);
+    getInput("heading_tol_deg", headingTolDeg);
+    getInput("heading_realign_deg", headingRealignDeg);
+    getInput("avoid_walk_dist", cfg.avoid_walk_dist);
+    getInput("avoid_walk_msec", cfg.avoid_walk_msec);
+    getInput("turn_timeout_msec", cfg.turn_timeout_msec);
+    getInput("retrigger_cooldown_msec", cfg.retrigger_cooldown_msec);
+
+    cfg.base_dir_rad = deg2rad(baseDirDeg);
+    cfg.avoid_angle_rad = std::fabs(deg2rad(avoidAngleDeg));
+    cfg.heading_tol_rad = std::fabs(deg2rad(headingTolDeg));
+    cfg.heading_realign_rad = std::fabs(deg2rad(headingRealignDeg));
+
+    dribble_avoid::TurnWalkAvoidInput in;
+    getInput("frontal_blocked", in.frontal_blocked);
+    getInput("avoid_side", avoidSideStr);
+    in.avoid_side = (avoidSideStr == "left") ? 1 : ((avoidSideStr == "right") ? -1 : 0);
+    in.robot_field = {brain->data->robotPoseToField.x, brain->data->robotPoseToField.y};
+    in.robot_theta_field = brain->data->robotPoseToField.theta;
+    in.now_msec = brain->get_clock()->now().seconds() * 1000.0;
+
+    auto out = dribble_avoid::evaluateTurnWalkAvoid(cfg, in, _state);
+    brain->client->setVelocity(out.vx, 0.0, out.vtheta);
+
+    brain->log->debug("turn_walk_avoid", format(
+        "phase=%s side=%s theta=%.2f pos=(%.2f, %.2f) cmd=(%.2f, 0.00, %.2f)",
+        out.phase_name.c_str(), out.avoid_side.c_str(), in.robot_theta_field,
+        in.robot_field.x, in.robot_field.y, out.vx, out.vtheta));
+
+    if (publishDecision && brain->visualizer)
+    {
+        brain->visualizer->publishPlayerDecision(
+            format("dribble-%s-%s", out.phase_name.c_str(), out.avoid_side.c_str()));
+    }
+
+    return NodeStatus::SUCCESS;
+}
+
+NodeStatus SingleAxisBallMove::tick()
+{
+    dribble_avoid::SingleAxisBallConfig cfg;
+    double baseDirDeg = 0.0;
+    double headingTolDeg = 8.0;
+
+    getInput("mode", cfg.mode);
+    getInput("orbit_mode", cfg.orbit_mode);
+    getInput("vx_limit", cfg.vx_limit);
+    getInput("vy_limit", cfg.vy_limit);
+    getInput("vtheta_limit", cfg.vtheta_limit);
+    getInput("turn_kp", cfg.turn_kp);
+    getInput("chase_dist", cfg.chase_dist);
+    getInput("chase_safe_dist", cfg.chase_safe_dist);
+    getInput("orbit_range", cfg.orbit_range);
+    getInput("orbit_pos_tol", cfg.orbit_pos_tol);
+    getInput("base_dir_deg", baseDirDeg);
+    getInput("heading_tol_deg", headingTolDeg);
+
+    cfg.base_dir_rad = deg2rad(baseDirDeg);
+    cfg.heading_tol_rad = std::fabs(deg2rad(headingTolDeg));
+
+    dribble_avoid::SingleAxisBallInput in;
+    in.ball_known = brain->tree->getEntry<bool>("ball_location_known");
+    in.ball_range = brain->data->ball.range;
+    in.ball_yaw_robot = brain->data->ball.yawToRobot;
+    in.ball_field = {brain->data->ball.posToField.x, brain->data->ball.posToField.y};
+    in.robot_field = {brain->data->robotPoseToField.x, brain->data->robotPoseToField.y};
+    in.robot_theta_field = brain->data->robotPoseToField.theta;
+    in.robot_ball_angle_field = brain->data->robotBallAngleToField;
+    in.kick_dir_field = brain->data->kickDir;
+    in.now_msec = brain->get_clock()->now().seconds() * 1000.0;
+
+    auto out = dribble_avoid::evaluateSingleAxisBallMove(cfg, in, _state);
+    brain->client->setVelocity(out.vx, out.vy, out.vtheta);
+
+    brain->log->debug("single_axis_ball", format(
+        "mode=%s sub=%s ball=(%.2f, %.2f) cmd=(%.2f, %.2f, %.2f)",
+        cfg.mode.c_str(), out.sub_action.c_str(), in.ball_range, in.ball_yaw_robot,
+        out.vx, out.vy, out.vtheta));
+
+    return NodeStatus::SUCCESS;
+}

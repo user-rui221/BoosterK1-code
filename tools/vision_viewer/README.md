@@ -1,10 +1,11 @@
-# 浏览器视觉检测查看器
+# 浏览器视觉检测与状态查看器
 
-只读订阅相机与 `/booster_soccer/detection`，不发布 ROS 消息、不控制机器人。无需 DISPLAY、X11 或额外 pip 安装；ROS、消息包、OpenCV、NumPy使用现有仿真容器依赖。
+只读订阅相机、`/booster_soccer/detection`、`/booster_soccer/player_decision`、`/booster_soccer/game_controller`、`/LocoApiTopicReq`、`/booster_soccer/robot_pose` 与 `/booster_soccer/visualization_obstacle_grid`，不发布任何 ROS 消息、不控制机器人。无需 DISPLAY、X11 或额外 pip 安装。
 
 ## 启动
 
-以下两个命令分别保持在两个宿主机终端中运行。在项目根目录执行。示例容器名 `vdc76-k1` 和容器内项目路径 `/root/workspace/robocup_demo` 请按实际环境替换；代理的 `--container` 参数也需保持一致：
+### 1. 在仿真容器中启动
+两个宿主机终端分别运行：
 
 ```bash
 docker exec -it vdc76-k1 bash -lc 'cd /root/workspace/robocup_demo; bash tools/vision_viewer/run.sh'
@@ -14,56 +15,52 @@ docker exec -it vdc76-k1 bash -lc 'cd /root/workspace/robocup_demo; bash tools/v
 python3 tools/vision_viewer/local_proxy.py --container vdc76-k1
 ```
 
-打开 http://127.0.0.1:18081 。两端默认都只绑定回环地址：宿主机转接通过 `docker exec` 读取容器回环HTTP，不需要开放Docker端口或暴露局域网服务。宿主机用户需已有Docker访问权限。查看器不随仿真自动重启；端口占用时不要重复启动。
+### 2. 在 K1 实机上启动（NV12 原始相机）
+在 K1 `/home/booster/workspace/BoosterK1-code` 下运行：
 
-分别 Ctrl+C 退出两个前台进程。若关闭网页，服务仍继续运行。当前开发会话启动的容器查看器日志为 `/tmp/vision_viewer.log`，宿主机转接运行在独立终端会话中。
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+python3 tools/vision_viewer/viewer.py \
+  --host 127.0.0.1 --port 18081 \
+  --image-topic /boostercamera/head/rgb --raw
+```
+
+宿主机建立 SSH 端口转发后打开 `http://127.0.0.1:18081`：
+
+```bash
+ssh -N -L 18081:127.0.0.1:18081 booster@192.168.10.102
+```
+
+> 若使用隔离机器人名（如 `robot_name:=bt_avoid_check`），可追加 `--robot-name bt_avoid_check`，查看器会自动拼接 `/booster_soccer/detection/bt_avoid_check`、`/LocoApiTopic/bt_avoid_checkReq` 与 `/booster_soccer/robot_pose/bt_avoid_check`。
 
 ## 端口已被占用
 
-如果之前已启动服务，直接打开 http://127.0.0.1:18081 ，不要再次启动同一服务。
-`Address already in use`表示第二个进程无法监听同一个端口，不表示原有查看器崩溃。
-新版启动遇到此情况会给出中文提示并退出，不会停止已有进程。
+如果之前已启动服务，直接打开 `http://127.0.0.1:18081`，不要再次启动同一服务。
 
-只读确认容器查看器：
+## 新增功能：有效障碍物标记与机器人状态时间线
 
-```bash
-docker exec vdc76-k1 pgrep -af '[v]ision_viewer/viewer.py'
-```
+- **有效障碍判定与高亮**（与 `DribbleAvoidDecide` 规则一致）：
+  - **视觉障碍**（`Opponent` 及默认启用的 `Person`）：置信度 `>= 35`、`x > 0.15 m`、`hypot(x, y) <= 2.5 m` 视为**有效障碍**（橙框 `[障碍]`）；若落在正前阻挡走廊 `x ∈ [0.20, 2.0] m` 且 `|y| <= 0.55 m` 内，升级标为**正前阻挡**（粗红框 `[阻挡]`）。
+  - 未达置信度或超出范围的 `Person`/`Opponent` 框会以灰色虚线标出并提示原因（`置信度低`、`超出范围`、`后方/过近`），方便排查为何未触发避障。
+  - **深度栅格障碍**：订阅 `/booster_soccer/visualization_obstacle_grid`，按 `--depth-min-points`（默认 `5.0`）与球周边排除半径（默认 `0.25 m`）过滤，并同步绘制到右侧俯视走廊雷达图。
+- **机器人实时状态与画面 HUD**：
+  - 实时显示裁判状态（`INITIAL/READY/SET/PLAY/END`）、当前决策（中文 + 英文）、避障方向（左绕/右绕/无）、速度指令（`vx, vy, vyaw`）、头角与位姿；
+  - 相机画面左上角可选叠加半透明 HUD（保存截图时会一并保留）。
+- **每时刻状态时间线**：
+  - 在状态变更或每 `0.5 s` 记录一条带本地时间戳的快照（比赛状态、决策/避障、速度、视觉/深度有效与阻挡计数），支持点击“暂停画面”逐步回看及“导出状态记录(JSON)”。
+- **原有功能保留**：
+  - 90 帧图像缓冲按时间戳匹配检测框（默认 `100 ms` 容差），超时/中断超过 `2 s` 隐藏旧框；支持只看定位地标、暂停、保存带框截图。
 
-## 功能与状态
+## 常用参数
 
-- 检测框使用约1px屏幕线宽、12px标签，图中显示“#序号 简称”（L/T/X/P/Post等），完整类别和置信度保留在列表；标签尽量错开并用引线对应检测框。
-- 图中编号与列表一一对应，过滤地标不重编号；编号只对应当前帧，不代表跨帧跟踪ID。支持只看 L/T/X/P 定位地标、暂停与继续、保存带框截图。
-- 右侧显示 `position_projection` 投影估计，可展开 `position` 深度估计；单位米，为视觉节点基座相对坐标，不是球场坐标。
-- 图像缓冲最近90帧，选取与最新检测时间戳最接近的图像，默认允许100ms差值。匹配成功时显示对应的历史图像，不把旧框硬套到最新图像。
-- 超过时间差、检测中断超过2秒、相机中断超过2秒时隐藏旧框；提示等待相机、等待检测或无目标。检测时间差是ROS消息header之差；消息新鲜度使用单调墙钟。
-- 相机或检测时间戳回退超过1秒时清理相关缓冲。网页约每200ms请求一次，实际刷新率取决于Docker转接和图像编码耗时。
-- 查看器不会自动启动vision；缺少检测节点时只显示原图。
-
-检测节点未运行时，可在容器中单独启动视觉，不必启动brain（先确认没有已有vision节点，避免重复实例）：
-
-```bash
-cd /root/workspace/robocup_demo
-source install/setup.bash
-export FASTRTPS_DEFAULT_PROFILES_FILE=/opt/booster/BoosterRos2/fastdds_profile_udp_only.xml
-ros2 launch vision launch.py sim:=true save_data:=false
-```
-
-2026-11-10首次启动曾因vision在save_data=false时解引用空日志对象而以-11退出；现已修复vision_node.cpp并重新构建。相同参数运行持续发布检测，浏览器真实识别框、类别和坐标已验证，采样图像与检测时间差0ms。修复后日志 `/tmp/vision_viewer_vision_fixed.log`。显示正常不代表视觉测距或场地定位精度已验证。
-
-## 其他话题
-
-在容器的启动命令末尾添加参数：
-
-```bash
-bash tools/vision_viewer/run.sh --image-topic /my/image --raw --detection-topic /my/detection --max-delta-ms 100
-```
-
-默认相机 `/rgbd_camera/rgb/image_compressed` 使用 `sensor_msgs/CompressedImage`；`--raw`改用`sensor_msgs/Image`和cv_bridge。检测消息固定为`vision_interface/Detections`，不直接支持仿真器`vision_msgs/Detection2DArray`。两类订阅均采用sensor-data QoS。
+- `--vision-min-conf 35.0` / `--depth-min-points 5.0` / `--detect-dist 2.0` / `--corridor-half-width 0.55` / `--ball-exclude-radius 0.25`
+- `--no-include-person`：视觉障碍中忽略 `Person`（仅看 `Opponent`）
+- `--image-topic` / `--detection-topic` / `--decision-topic` / `--game-controller-topic` / `--loco-topic` / `--pose-topic` / `--obstacle-grid-topic`
 
 ## 验证
 
 ```bash
-python3 -m unittest discover -s tools/vision_viewer -v
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/vision_viewer -v
 bash -n tools/vision_viewer/run.sh
 ```
